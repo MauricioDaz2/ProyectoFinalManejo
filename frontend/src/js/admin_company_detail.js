@@ -76,7 +76,7 @@
   $('companyList').hidden=!!selected;$('companyDetail').hidden=!selected;
   if(!selected)return;
   id=selected;$('detailContent').hidden=true;$('detailStatus').textContent='Consultando ficha…';
-  try {const result=await api.request('/'+encodeURIComponent(id));if(current!==sequence)return;data=result;render();$('detailContent').hidden=false;$('detailStatus').textContent='Información consultada en SQL Server.';}
+  try {const result=await api.request('/'+encodeURIComponent(id));if(current!==sequence)return;data=result;render();$('detailContent').hidden=false;$('detailStatus').textContent='Información actualizada.';}
   catch(error){if(current===sequence)$('detailStatus').textContent=error.message;}
  }
  window.addEventListener('hashchange',()=>{

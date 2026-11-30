@@ -211,7 +211,7 @@
       $('suspendedMetric').hidden=!datos.estadosDisponibles; $('suspendedFilter').hidden=!datos.estadosDisponibles;
       estado.consultaFallida=false;
       estado.inicializado = true;
-      actualizarAviso('Información sincronizada con SQL Server. Puedes administrar las cooperativas registradas.');
+      actualizarAviso('Información actualizada. Puedes administrar las cooperativas registradas.');
       return true;
     } catch (error) {
       estado.consultaFallida=true;
