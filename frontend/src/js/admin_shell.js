@@ -20,7 +20,7 @@
   document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
   const nav = [
     ['Inicio', [['dashboard.html', 'home', 'Dashboard']]],
-    ['Gestión', [['cooperativas.html', 'building', 'Cooperativas'], ['parada_buses.html', 'bus', 'Parada de Buses']]],
+    ['Gestión', [['cooperativas.html', 'building', 'Cooperativas']]],
     ['Personal operativo', [['usuarios.html#oficinistas', 'person', 'Oficinistas'], ['usuarios.html#controladores', 'people', 'Controladores']]]
   ];
   const isLinkActive = (href) => {
