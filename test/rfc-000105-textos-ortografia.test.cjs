@@ -53,3 +53,10 @@ test('RFC-000105: mensajes de backend corrigen errata de vigencia y jerga de bas
   assert.equal(userReserva.includes('en la base de datos'), false);
   assert.ok(userReserva.includes('El usuario titular no se encuentra registrado.'));
 });
+
+test('RFC-000105: vista de usuarios usa el shell y estilos unificados del panel administrativo', () => {
+  const usuariosHtml = readRelative('frontend/src/views/admin/usuarios.html');
+  assert.ok(usuariosHtml.includes('../../assets/admin_dashboard.css'));
+  assert.ok(usuariosHtml.includes('../../js/admin_shell.js'));
+  assert.match(usuariosHtml, /<body[^>]*class="[^"]*\bdashboard-page\b[^"]*"[^>]*data-page="usuarios"/);
+});
