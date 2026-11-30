@@ -162,10 +162,34 @@ searchForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     passengers = Number(passengersInput.value);
     const values = new FormData(searchForm);
+    const origen = String(values.get('origen') || '').trim();
+    const destino = String(values.get('destino') || '').trim();
+    const fecha = String(values.get('fecha') || '').trim();
+    const validator = window.EcuadorValidation;
+    const isIsoDate = (val) => {
+        if (validator && typeof validator.isoDate === 'function') return validator.isoDate(val);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+        const [y, m, d] = val.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+    };
+    const showSearchError = (msg) => {
+        status.className = 'usuario-status usuario-status-error';
+        status.textContent = msg;
+        results.innerHTML = '';
+    };
+    if (!origen || !destino) return showSearchError('Selecciona la ciudad de origen y la ciudad de destino.');
+    if (origen.toUpperCase() === destino.toUpperCase()) return showSearchError('El origen y el destino deben ser distintos.');
+    if (!isIsoDate(fecha) || (dateInput.min && fecha < dateInput.min)) {
+        return showSearchError('Selecciona una fecha de viaje válida (hoy o posterior).');
+    }
+    if (!Number.isInteger(passengers) || passengers < 1 || passengers > 10) {
+        return showSearchError('La cantidad de pasajeros debe ser un número entero entre 1 y 10.');
+    }
     const query = new URLSearchParams({
-        origen: values.get('origen').trim(),
-        destino: values.get('destino').trim(),
-        fecha: values.get('fecha')
+        origen,
+        destino,
+        fecha
     });
     if (cooperative !== null) query.set('cooperativa', cooperative);
 
