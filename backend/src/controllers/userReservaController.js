@@ -580,7 +580,7 @@ const reservarAsiento = async (req, res) => {
 
         if (!usuario.recordset.length) {
             await transaccion.rollback();
-            return res.status(404).json({ success: false, message: 'El usuario titular no existe en la base de datos.' });
+            return res.status(404).json({ success: false, message: 'El usuario titular no se encuentra registrado.' });
         }
 
         const usuarioId = usuario.recordset[0].ID_USU;

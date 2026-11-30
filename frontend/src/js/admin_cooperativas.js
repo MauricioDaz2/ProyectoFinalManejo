@@ -93,6 +93,41 @@
     return td;
   }
 
+  // RFC-000085: límite de frecuencias destacadas contratadas (sin pasarela de pago en la app).
+  function celdaDestacadas(cooperativa) {
+    const td = document.createElement('td');
+    const form = document.createElement('form');
+    form.className = 'featured-limit';
+    form.dataset.featured = cooperativa.ID_COP;
+    const input = document.createElement('input');
+    input.type = 'number'; input.min = '0'; input.max = '50'; input.step = '1'; input.required = true;
+    input.value = String(cooperativa.LIM_DES_COP);
+    input.setAttribute('aria-label', 'Límite de frecuencias destacadas de ' + (cooperativa.NOM_COM_COP || cooperativa.NOM_COP));
+    const usadas = document.createElement('small');
+    usadas.textContent = `${Number(cooperativa.DES_USADAS) || 0} en uso`;
+    const boton = document.createElement('button');
+    boton.type = 'submit'; boton.className = 'coop-button coop-button-secondary'; boton.textContent = 'Guardar';
+    form.append(input, boton, usadas);
+    return td.appendChild(form) && td;
+  }
+
+  async function guardarLimiteDestacadas(form) {
+    const input = form.querySelector('input');
+    const boton = form.querySelector('button');
+    boton.disabled = true;
+    try {
+      const datos = await solicitar(`/${encodeURIComponent(form.dataset.featured)}/destacadas`, 'PUT', { limite: input.value });
+      const cooperativa = estado.cooperativas.find((c) => c.ID_COP === form.dataset.featured);
+      if (cooperativa) { cooperativa.LIM_DES_COP = datos.limite; cooperativa.DES_USADAS = datos.usadas; }
+      form.querySelector('small').textContent = `${datos.usadas} en uso`;
+      mostrarNotificacion(datos.message);
+    } catch (error) {
+      mostrarNotificacion(error.message, true);
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
   function crearFila(cooperativa) {
     const fila = document.createElement('tr');
     fila.className='company-row';fila.tabIndex=0;fila.dataset.company=cooperativa.ID_COP;fila.setAttribute('aria-label','Abrir ficha de '+(cooperativa.NOM_COM_COP||cooperativa.NOM_COP));
@@ -121,6 +156,7 @@
     insignia.textContent = ({1:'Activa',0:'Inactiva',S:'Suspendida'})[cooperativa.EST_COP] || 'No disponible';
     estadoCelda.append(insignia);
     fila.append(estadoCelda);
+    if (cooperativa.LIM_DES_COP !== undefined && cooperativa.LIM_DES_COP !== null) fila.append(celdaDestacadas(cooperativa));
 
     return fila;
   }
@@ -168,12 +204,14 @@
         throw new Error('El servidor no devolvió un listado válido de cooperativas.');
       }
       estado.cooperativas = datos.cooperativas;
+      const thDestacadas = document.getElementById('thDestacadas');
+      if (thDestacadas) thDestacadas.hidden = !datos.cooperativas.some((c) => c.LIM_DES_COP !== undefined && c.LIM_DES_COP !== null);
       estado.registroDisponible=datos.registroDisponible===true;
       permissions=datos.permisos||{};
       $('suspendedMetric').hidden=!datos.estadosDisponibles; $('suspendedFilter').hidden=!datos.estadosDisponibles;
       estado.consultaFallida=false;
       estado.inicializado = true;
-      actualizarAviso('Información sincronizada con SQL Server. Puedes administrar las cooperativas registradas.');
+      actualizarAviso('Información actualizada. Puedes administrar las cooperativas registradas.');
       return true;
     } catch (error) {
       estado.consultaFallida=true;
@@ -191,8 +229,10 @@
   function abrirFormulario(cooperativa = null) {
     if (estado.guardando || estado.cambiandoEstado) return;
     formulario.reset();
+    if ($('permisoArchivo')) $('permisoArchivo').value = '';
     $('errorFormulario').hidden = true;
     estado.idEnEdicion = cooperativa?.ID_COP || null;
+    estado.originalRuc = cooperativa?.RUC_COP || null;
     const editar = Boolean(cooperativa);
     $('tituloModal').textContent = editar ? 'Editar cooperativa' : 'Nueva cooperativa';
     $('btnGuardarCooperativa').textContent = editar ? 'Guardar cambios' : 'Crear cooperativa y responsables';
@@ -264,7 +304,14 @@
     $('addInitialManager').disabled=managers.length>=10;
   }
   function validation(data) {
-    const errors=window.EcuadorValidation.validate({...data,EST_COP:estado.idEnEdicion?'1':data.EST_COP,responsable:undefined});
+    const options = estado.idEnEdicion ? { allowLegacyRuc: estado.originalRuc } : {};
+    const errors = window.EcuadorValidation.validate({ ...data, EST_COP: estado.idEnEdicion ? '1' : data.EST_COP, responsable: undefined }, options);
+    const archivoPermiso = $('permisoArchivo')?.files?.[0];
+    if (archivoPermiso) {
+      const okType = ['application/pdf', 'image/jpeg', 'image/png'].includes(archivoPermiso.type) || /\.(pdf|jpe?g|png)$/i.test(archivoPermiso.name || '');
+      if (!okType) errors.permisoArchivo = 'Usa un archivo PDF, JPG o PNG válido.';
+      else if (archivoPermiso.size > 8 * 1024 * 1024) errors.permisoArchivo = 'El permiso de funcionamiento no puede superar los 8 MB.';
+    }
     if(!estado.idEnEdicion) {
       const ids=new Set(),emails=new Set();
       for(const [i,p]of [data.responsable,...data.gestores].entries()) {
@@ -320,7 +367,8 @@
     renderizarTabla();
   });
 
-  tabla.addEventListener('click',event=>{const row=event.target.closest('[data-company]');if(row&&!event.target.closest('a'))location.hash='cooperativa='+encodeURIComponent(row.dataset.company);});
+  tabla.addEventListener('submit',event=>{const form=event.target.closest('form[data-featured]');if(form){event.preventDefault();guardarLimiteDestacadas(form);}});
+  tabla.addEventListener('click',event=>{const row=event.target.closest('[data-company]');if(row&&!event.target.closest('a')&&!event.target.closest('.featured-limit'))location.hash='cooperativa='+encodeURIComponent(row.dataset.company);});
   tabla.addEventListener('keydown',event=>{if(event.target.matches('[data-company]')&&['Enter',' '].includes(event.key)){event.preventDefault();location.hash='cooperativa='+encodeURIComponent(event.target.dataset.company);}});
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
@@ -332,6 +380,7 @@
     if(!estado.registroDisponible) {mostrarErrorFormulario('Pendiente de aplicar la migración 007. No se guardaron cambios.');return;}
     $('errorFormulario').hidden = true;
     const idEnEdicion = estado.idEnEdicion;
+    const archivoPermiso = $('permisoArchivo')?.files?.[0] || null;
     cambiarGuardando(true);
 
     try {
@@ -340,11 +389,27 @@
         idEnEdicion ? 'PUT' : 'POST',
         datos
       );
+      let mensajePermiso = '';
+      if (archivoPermiso && respuesta?.cooperativa?.ID_COP) {
+        try {
+          const fd = new FormData();
+          fd.append('permiso', archivoPermiso);
+          const up = await fetch(`${API_URL}/${encodeURIComponent(respuesta.cooperativa.ID_COP)}/permiso`, {
+            method: 'POST',
+            credentials: 'include',
+            body: fd
+          });
+          const upJson = await up.json().catch(() => ({}));
+          if (!up.ok || !upJson.success) throw new Error(upJson.message || 'No se pudo subir el permiso de funcionamiento.');
+        } catch (permitError) {
+          mensajePermiso = ` (Nota: cooperativa guardada, pero el permiso falló: ${permitError.message})`;
+        }
+      }
       cambiarGuardando(false);
       pending.clear();
       cerrarFormulario();
       const actualizado = await cargarCooperativas();
-      if (actualizado) mostrarNotificacion(respuesta.message || 'Cooperativa guardada correctamente.');
+      if (actualizado) mostrarNotificacion((respuesta.message || 'Cooperativa guardada correctamente.') + mensajePermiso, Boolean(mensajePermiso));
       window.dispatchEvent(new CustomEvent('company:saved',{detail:{id:respuesta.cooperativa.ID_COP}}));
     } catch (error) {
       if(error.fields)fieldErrors(error.fields);

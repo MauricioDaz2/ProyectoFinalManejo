@@ -2,6 +2,7 @@ const { sql, conectarBD } = require('../config/db');
 const cc = require('../services/frequencyControl');
 const { liberarReservasVencidas } = require('./userReservaController');
 const { generarBoletoPdf } = require('../services/ticketPdf');
+const validation = require('../../../frontend/src/js/ecuador_validation');
 const crypto = require('crypto');
 
 /**
@@ -485,12 +486,12 @@ async function registrarPasajero(req, res) {
     const cedula = soloDigitos(req.body?.CEDULA ?? req.body?.cedula);
     const nombre = texto(req.body?.NOMBRE ?? req.body?.nombre);
     const apellido = texto(req.body?.APELLIDO ?? req.body?.apellido);
-    const telefono = soloDigitos(req.body?.TELEFONO ?? req.body?.telefono);
+    const telefono = validation.phone(texto(req.body?.TELEFONO ?? req.body?.telefono));
     const correo = texto(req.body?.CORREO ?? req.body?.correo).toLowerCase();
     const cooperativa = null;
 
-    if (!/^[0-9]{6,10}$/.test(cedula)) {
-        return res.status(400).json({ success: false, message: 'La cédula debe tener entre 6 y 10 dígitos.' });
+    if (!validation.cedula(cedula)) {
+        return res.status(400).json({ success: false, message: 'La cédula ecuatoriana no es válida.' });
     }
     if (!nombre || nombre.length > 15 || !apellido || apellido.length > 15) {
         return res.status(400).json({
@@ -498,11 +499,14 @@ async function registrarPasajero(req, res) {
             message: 'Nombres y apellidos son obligatorios (máximo 15 caracteres).'
         });
     }
-    if (!/^[0-9]{7,10}$/.test(telefono)) {
-        return res.status(400).json({ success: false, message: 'El teléfono debe tener entre 7 y 10 dígitos.' });
+    if (!validation.isValidPhone(telefono)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Ingresa un teléfono fijo (02-07, 9 dígitos) o celular ecuatoriano (09, 10 dígitos).'
+        });
     }
-    if (correo && (correo.length > 40 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))) {
-        return res.status(400).json({ success: false, message: 'El correo electrónico no es válido.' });
+    if (correo && !validation.email(correo, 40)) {
+        return res.status(400).json({ success: false, message: 'El correo electrónico no es válido (máximo 40 caracteres).' });
     }
     if (cooperativa === '') {
         return res.status(400).json({ success: false, message: 'Código de cooperativa inválido.' });

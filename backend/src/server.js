@@ -78,6 +78,10 @@ app.get('/src/views/admin/hojas_ruta.html', (req, res) => {
     res.redirect(302, '/src/views/admin/dashboard.html');
 });
 
+app.get('/src/views/admin/parada_buses.html', (req, res) => {
+    res.redirect(302, '/src/views/admin/dashboard.html');
+});
+
 app.use(express.static(path.join(__dirname, '../../frontend')));
 
 if (require.main === module) {

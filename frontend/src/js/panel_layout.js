@@ -25,12 +25,14 @@
       titulos: {
         dashboard: 'Panel de la Cooperativa',
         buses: 'Gestión de Flota de Buses',
+        parada: 'Parada de Buses',
         resoluciones: 'Rutas y Frecuencias'
       },
       navegacion: [
         ...(usuario.rolId === 'R002' ? [
           { pagina: 'dashboard', href: 'dashboard_coop.html', icono: '▦', texto: 'Dashboard' },
-          { pagina: 'buses', href: 'gestion_buses.html', icono: '▤', texto: 'Flota de Buses' }
+          { pagina: 'buses', href: 'gestion_buses.html', icono: '▤', texto: 'Flota de Buses' },
+          { pagina: 'parada', href: 'parada_buses.html', icono: '◷', texto: 'Parada de Buses' }
         ] : []),
         { pagina: 'resoluciones', href: 'resoluciones_ant.html', icono: '▧', texto: 'Rutas y Frecuencias' },
         ...(puedeVentanillaCoop ? [

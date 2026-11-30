@@ -97,8 +97,18 @@
     });
     form.addEventListener('submit',async(e)=>{
       e.preventDefault();if(busy||!form.reportValidity())return;
-      state(true);let saved=false;
       const body=Object.fromEntries(['nombres','apellidos','correo','telefono','passwordActual'].map((key)=>[key,form.elements[key].value]));
+      const validator=window.EcuadorValidation;
+      const clean=(v)=>(typeof v==='string'?v.trim():'');
+      const nombres=clean(body.nombres),apellidos=clean(body.apellidos),correo=clean(body.correo).toLowerCase();
+      const telefonoNormalizado=validator?validator.phone(body.telefono):clean(body.telefono).replace(/[\s()-]/g,'').replace(/^\+593/,'0');
+      const correoValido=validator?validator.email(correo,40):(correo.length>0&&correo.length<=40&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo));
+      const telefonoValido=validator?validator.isValidPhone(telefonoNormalizado):/^(09\d{8}|0[2-7]\d{7})$/.test(telefonoNormalizado);
+      if(!nombres||nombres.length>15||!apellidos||apellidos.length>15){status('Nombres y apellidos son obligatorios (máximo 15 caracteres).',true);return;}
+      if(!correoValido){status('Ingresa un correo electrónico válido de hasta 40 caracteres.',true);return;}
+      if(!telefonoValido){status('Ingresa un teléfono fijo (02-07, 9 dígitos) o celular ecuatoriano (09, 10 dígitos).',true);return;}
+      body.telefono=telefonoNormalizado;
+      state(true);let saved=false;
       try{
         const result=await request('/mi-perfil','PUT',body);sync(result.usuario);saved=true;
         if(file){const data=new FormData();data.append('foto',file);sync((await request('/mi-perfil/foto','POST',data)).usuario);}
