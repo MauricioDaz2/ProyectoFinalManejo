@@ -117,7 +117,7 @@ const calcularTotalSeleccionado = () => {
         const mitad = ['NINO', 'ADULTO_MAYOR', 'DISCAPACIDAD'].includes(tipo);
         const cents = Math.round(base * 100);
         const final = Math.round(cents * (mitad ? 0.5 : 1));
-        const line = select?.closest('fieldset')?.querySelector('output');
+        const line = select?.closest('fieldset')?.querySelector('output') || select?.parentElement?.querySelector('output');
         if (line) line.textContent = 'Descuento USD ' + ((cents - final) / 100).toFixed(2) + ' · Precio individual USD ' + (final / 100).toFixed(2);
         return sum + final / 100;
     }, 0);
@@ -126,6 +126,14 @@ const calcularTotalSeleccionado = () => {
 const actualizarResumenReserva = () => {
     if (!reservationSummary) return;
     const totalEstimado = calcularTotalSeleccionado();
+    selectedSeats.forEach(seat => {
+        const select = passengerTypesContainer.querySelector(`[data-seat-id="${seat.ID_ASI}"]`);
+        const line = select?.parentElement.querySelector('output');
+        if (!line) return;
+        const cents = Math.round(seat.PRE_TIP * 100);
+        const final = select.value === 'ADULTO' ? cents : Math.round(cents / 2);
+        line.textContent = 'Descuento USD ' + ((cents-final)/100).toFixed(2) + ' · Individual USD ' + (final/100).toFixed(2);
+    });
     const etiquetas = selectedSeats.map(etiquetaVisibleAsiento).join(', ');
     reservationSummary.textContent = `${selectedSeats.length} asiento(s) seleccionado(s) (${etiquetas || 'ninguno'}). Total a pagar: $${totalEstimado.toFixed(2)}`;
 };
@@ -149,14 +157,14 @@ const renderTabs = (floors) => {
 function renderPassengerTypes() {
     passengerTypesContainer.innerHTML = selectedSeats.map(seat => `
         <fieldset class="usuario-field">
-          <legend>Pasajero del asiento ${escapeHtml(etiquetaVisibleAsiento(seat))} · $${Number(seat.PRE_TIP).toFixed(2)}</legend>
+          <legend>Pasajero del asiento ${escapeHtml(etiquetaVisibleAsiento(seat))} · ${escapeHtml(seat.NOM_TIP || 'NORMAL')} (base ${Number(viajeActual?.tarifaBase || seat.PRE_TIP || 5).toFixed(2)} + recargo ${Number(seat.RECARGO_TIP || 0).toFixed(2)} = $${Number(seat.PRE_TIP || 5).toFixed(2)})</legend>
           <label>Nombre completo <input name="nombre" maxlength="100" required></label>
           <label>Tipo de documento <select name="documento"><option value="cedula">Cédula ecuatoriana</option><option value="extranjero">Documento extranjero</option></select></label>
           <label>Identificación <input name="cedula" maxlength="10" required></label>
           <label>Categoría <select name="tipo" data-seat-id="${escapeHtml(seat.ID_ASI)}">
-            <option value="ADULTO">Adulto</option><option value="NINO">Niño</option>
-            <option value="ADULTO_MAYOR">Adulto mayor</option><option value="DISCAPACIDAD">Persona con discapacidad</option>
-          </select></label>
+            <option value="ADULTO">Adulto (100%)</option><option value="NINO">Niño / Menor (50%)</option>
+            <option value="ADULTO_MAYOR">Adulto mayor (50%)</option><option value="DISCAPACIDAD">Discapacidad (50%)</option>
+          </select><output aria-live="polite"></output></label>
         </fieldset>`).join('');
 }
 passengerTypesContainer.addEventListener('change', actualizarResumenReserva);

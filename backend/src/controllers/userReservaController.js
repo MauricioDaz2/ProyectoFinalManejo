@@ -1,3 +1,4 @@
+const fare = require('../services/passengerFare');
 const schedule = require('../services/workerSchedule');
 const checkout = require('../services/webCheckout');
 const crypto = require('crypto');
@@ -123,17 +124,21 @@ const obtenerAsientos = async (req, res) => {
         } catch (errCol) {
             const num = errCol.number ?? errCol.originalError?.info?.number;
             if (num !== 207) throw errCol;
-            const layout = (await pool.request().query(`
-                SELECT COL_LENGTH('dbo.BUSES','PLANTILLA_JSON') AS plantilla,
+            const schemaCols = (await pool.request().query(`
+                SELECT COL_LENGTH('dbo.FRECUENCIAS','TAR_BAS_FRE') AS tarifa,
+                       COL_LENGTH('dbo.BUSES','PLANTILLA_JSON') AS plantilla,
                        COL_LENGTH('dbo.ASIENTOS_BUS','FIL_ASI') AS fila,
                        COL_LENGTH('dbo.ASIENTOS_BUS','COL_ASI') AS columna,
                        COL_LENGTH('dbo.ASIENTOS_BUS','UBI_ASI') AS ubicacion
             `)).recordset[0] || {};
+            const columns = schemaCols;
+            const layout = schemaCols;
             resultado = await pool.request()
                 .input('idHoja', sql.VarChar(5), idHoja)
                 .input('cooperativa', sql.VarChar(5), cooperativa || null)
                 .query(`
                     SELECT H.ID_HOJ, H.FEC_PRO_HOJ, H.EST_VIA_HOJ, B.ID_BUS, B.NUM_BUS, B.NUM_PIS, B.IMG_URL_BUS,
+                           ${columns?.tarifa ? 'F.TAR_BAS_FRE,' : ''}
                            A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, T.NOM_TIP, T.PRE_TIP,
                            ${layout.plantilla ? 'B.PLANTILLA_JSON,' : ''}
                            ${layout.fila && layout.columna ? 'A.FIL_ASI, A.COL_ASI,' : ''}
@@ -146,6 +151,7 @@ const obtenerAsientos = async (req, res) => {
                            O.ID_BOL
                     FROM HOJAS_RUTAS H
                     INNER JOIN BUSES B ON B.ID_BUS = ${cc.effectiveBus()}
+                    INNER JOIN FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
                     INNER JOIN ASIENTOS_BUS A ON A.ID_BUS_PER = B.ID_BUS
                     INNER JOIN TIPOS_ASIENTOS T ON T.ID_TIP = A.ID_TIP_PER
                     OUTER APPLY (
@@ -189,8 +195,9 @@ const obtenerAsientos = async (req, res) => {
             else contadorP1 += 1;
             const numero = piso === 2 ? contadorP2 : contadorP1;
             const etiqueta = `${piso}${String(numero).padStart(2, '0')}`;
-            const recargo = Number(fila.PRE_TIP) || 0;
-            const precioCalculado = tarifaBase > 0 ? tarifaBase + recargo : (recargo > 0 ? recargo : 5.00);
+            const rate = fare.quote(tarifaBase, fila.ID_TIP_PER);
+            const recargo = rate.surcharge;
+            const precioCalculado = rate.total;
 
             return {
                 ...fila,
@@ -225,6 +232,7 @@ const obtenerAsientos = async (req, res) => {
             asientos
         });
     } catch (error) {
+        if (error.status) return res.status(error.status).json({success:false,message:error.message});
         console.error('Error al consultar asientos:', error);
         return res.status(500).json({ success: false, message: 'No fue posible consultar los asientos.' });
     }
@@ -561,7 +569,7 @@ const reservarAsiento = async (req, res) => {
         idAsientos.forEach((id, index) => solicitudAsientos.input(`idAsiento${index}`, sql.VarChar(5), id));
 
         const asiento = await solicitudAsientos.query(`
-            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, T.PRE_TIP, T.NOM_TIP
+            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, A.ID_TIP_PER, T.PRE_TIP, T.NOM_TIP
                    ${tieneTarifaFrecuencia ? ', F.TAR_BAS_FRE, A.PIS_ASI' : ''}
             FROM HOJAS_RUTAS H WITH (UPDLOCK, HOLDLOCK)
             INNER JOIN FRECUENCIAS F ON F.ID_FRE = H.ID_FRE_PER
@@ -600,12 +608,7 @@ const reservarAsiento = async (req, res) => {
 
         for (let index = 0; index < idAsientos.length; index += 1) {
             const datos = asiento.recordset.find((fila) => fila.ID_ASI === idAsientos[index]);
-            const tarifaBaseFre = Number(datos.TAR_BAS_FRE) > 0 ? Number(datos.TAR_BAS_FRE) : 0;
-            const recargoAsiento = Number(datos.PRE_TIP) || 0;
-            const precioBase = tarifaBaseFre > 0
-                ? tarifaBaseFre + recargoAsiento
-                : (recargoAsiento > 0 ? recargoAsiento : 5.00);
-            const precioFinal = Math.round(precioBase * 100) / 100;
+            const precioFinal = fare.quote(datos.TAR_BAS_FRE, datos.ID_TIP_PER, 'ADULTO').total;
             const idBoleto = generarCodigo('R');
             const codigoQr = generarQr(idBoleto, idHoja, datos.ID_ASI);
 
