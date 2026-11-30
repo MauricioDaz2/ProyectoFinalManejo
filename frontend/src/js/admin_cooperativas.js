@@ -211,7 +211,7 @@
       $('suspendedMetric').hidden=!datos.estadosDisponibles; $('suspendedFilter').hidden=!datos.estadosDisponibles;
       estado.consultaFallida=false;
       estado.inicializado = true;
-      actualizarAviso('Información sincronizada con SQL Server. Puedes administrar las cooperativas registradas.');
+      actualizarAviso('Información actualizada. Puedes administrar las cooperativas registradas.');
       return true;
     } catch (error) {
       estado.consultaFallida=true;
@@ -232,6 +232,7 @@
     if ($('permisoArchivo')) $('permisoArchivo').value = '';
     $('errorFormulario').hidden = true;
     estado.idEnEdicion = cooperativa?.ID_COP || null;
+    estado.originalRuc = cooperativa?.RUC_COP || null;
     const editar = Boolean(cooperativa);
     $('tituloModal').textContent = editar ? 'Editar cooperativa' : 'Nueva cooperativa';
     $('btnGuardarCooperativa').textContent = editar ? 'Guardar cambios' : 'Crear cooperativa y responsables';
@@ -303,7 +304,8 @@
     $('addInitialManager').disabled=managers.length>=10;
   }
   function validation(data) {
-    const errors=window.EcuadorValidation.validate({...data,EST_COP:estado.idEnEdicion?'1':data.EST_COP,responsable:undefined});
+    const options = estado.idEnEdicion ? { allowLegacyRuc: estado.originalRuc } : {};
+    const errors = window.EcuadorValidation.validate({ ...data, EST_COP: estado.idEnEdicion ? '1' : data.EST_COP, responsable: undefined }, options);
     const archivoPermiso = $('permisoArchivo')?.files?.[0];
     if (archivoPermiso) {
       const okType = ['application/pdf', 'image/jpeg', 'image/png'].includes(archivoPermiso.type) || /\.(pdf|jpe?g|png)$/i.test(archivoPermiso.name || '');

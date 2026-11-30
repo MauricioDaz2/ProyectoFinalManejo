@@ -36,7 +36,7 @@ function manejarError(res, error) {
     if (numero === 2628 || numero === 8152) {
         return res.status(500).json({
             success: false,
-            message: 'Uno de los valores supera la longitud permitida en la base de datos.'
+            message: 'Uno de los valores supera la longitud máxima permitida.'
         });
     }
     return res.status(500).json({ success: false, message: 'Error interno del servidor.' });
