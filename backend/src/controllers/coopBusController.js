@@ -1549,7 +1549,7 @@ async function validarRelacionesHoja(pool, datos, cooperativa) {
         return 'La fecha de programación debe ser mayor o igual a la fecha de inicio de vigencia de la frecuencia.';
     }
     if (frecuencia.recordset[0].FEC_HOR_FIN_FRE && datos.FEC_PRO_HOJ > frecuencia.recordset[0].FEC_HOR_FIN_FRE) {
-        return 'La fecha de programación debe be menor o igual a la fecha de fin de vigencia de la frecuencia.';
+        return 'La fecha de programación debe ser menor o igual a la fecha de fin de vigencia de la frecuencia.';
     }
 
     if (datos.ID_USU_CON) {

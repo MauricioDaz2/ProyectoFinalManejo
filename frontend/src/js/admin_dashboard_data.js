@@ -53,7 +53,7 @@
   function operational(kind, rows) {
     const config = {
       cooperatives: { title: 'Cooperativas', icon: 'building', href: 'cooperativas.html' },
-      buses: { title: 'Buses', icon: 'bus', href: 'parada_buses.html' },
+      buses: { title: 'Buses', icon: 'bus', href: null },
       routes: { title: 'Rutas', icon: 'route', href: null },
       staff: { title: 'Personal operativo', icon: 'people', href: 'usuarios.html#oficinistas' }
     };
