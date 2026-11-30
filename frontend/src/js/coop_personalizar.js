@@ -60,8 +60,19 @@
     }
     if (!images.length) $('imageLibrary').textContent = available ? 'Aún no has subido imágenes.' : 'Disponible después de instalar la migración.';
   }
+  const socialFields = { facebook: 'socialFacebook', instagram: 'socialInstagram', tiktok: 'socialTiktok', x: 'socialX', whatsapp: 'socialWhatsapp' };
+  const supportFields = { telefono: 'soporteTelefono', correo: 'soporteCorreo', horario: 'soporteHorario', detalle: 'soporteDetalle' };
+  const readGroup = (map) => Object.fromEntries(Object.entries(map).map(([k, id]) => [k, $(id).value.trim()]));
+  const fillGroup = (map, data) => { for (const [k, id] of Object.entries(map)) $(id).value = data?.[k] || ''; };
+
   function content() {
-    return { ...Object.fromEntries(fields.map((key) => [key, $(key).value])), ...chosen, servicios: $('servicios').value.split('\n').map((line) => line.trim()).filter(Boolean) };
+    return {
+      ...Object.fromEntries(fields.map((key) => [key, $(key).value])),
+      ...chosen,
+      servicios: $('servicios').value.split('\n').map((line) => line.trim()).filter(Boolean),
+      redesSociales: readGroup(socialFields),
+      soporte: readGroup(supportFields)
+    };
   }
   async function task(action) {
     if (busy) return;
@@ -92,6 +103,8 @@
     const value = data.contenido;
     for (const key of fields) $(key).value = value[key];
     $('servicios').value = value.servicios.join('\n');
+    fillGroup(socialFields, value.redesSociales);
+    fillGroup(supportFields, value.soporte);
     chosen = { logo: value.logo, portada: value.portada, galeria: [...value.galeria] };
     for (const type of Object.keys(labels)) {
       delete files[type];

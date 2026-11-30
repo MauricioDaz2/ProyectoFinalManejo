@@ -116,16 +116,71 @@
       }
     }
     addImage($('headerLogo'), company.LOG_URL_COP, '');
+    const setPhoneLink = (target, rawPhone, fallback) => {
+      const value = String(rawPhone || '').trim();
+      target.textContent = value || fallback;
+      if (value && /^\+?[\d\s().-]+$/.test(value)) {
+        const link = document.createElement('a');
+        link.href = `tel:${value.replace(/[^\d+]/g, '')}`;
+        link.textContent = value;
+        target.replaceChildren(link);
+      }
+    };
     const phone = String(company.TEL_COP || '').trim();
-    $('contactPhone').textContent = phone || 'No disponible';
-    if (phone && /^\+?[\d\s().-]+$/.test(phone)) {
-      const link = document.createElement('a');
-      link.href = `tel:${phone.replace(/[^\d+]/g, '')}`;
-      link.textContent = phone;
-      $('contactPhone').replaceChildren(link);
-    }
+    setPhoneLink($('contactPhone'), phone, 'No disponible');
     $('contactAddress').textContent = company.DIR_COP || 'No disponible';
     $('footerContact').textContent = [phone, company.DIR_COP, content?.correo].filter(Boolean).join('\n') || 'Información de contacto no disponible.';
+    const safeSocialHref = (raw, key) => {
+      const val = String(raw || '').trim();
+      if (!val) return null;
+      if (key === 'whatsapp' && /^[\d+\s()-]{7,20}$/.test(val)) {
+        const digits = val.replace(/\D/g, '');
+        return digits ? `https://wa.me/${digits}` : null;
+      }
+      try {
+        const parsed = new URL(val);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    };
+    const socialMeta = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['x', 'X'], ['whatsapp', 'WhatsApp']];
+    const socialItems = socialMeta.map(([key, label]) => {
+      const href = safeSocialHref(content?.redesSociales?.[key], key);
+      if (!href) return null;
+      const link = document.createElement('a');
+      link.className = 'social-link';
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = label;
+      return link;
+    }).filter(Boolean);
+    $('contactSocialLinks').replaceChildren(...socialItems);
+    $('contactSocialBox').hidden = socialItems.length === 0;
+    const support = content?.soporte || {};
+    const supPhone = String(support.telefono || '').trim();
+    const supEmail = String(support.correo || '').trim();
+    const supSchedule = String(support.horario || '').trim();
+    const supDetail = String(support.detalle || '').trim();
+    const hasSupport = Boolean(supPhone || supEmail || supSchedule || supDetail);
+    $('soporte').hidden = !hasSupport;
+    $('navSupport').hidden = !hasSupport;
+    $('supportDetail').textContent = supDetail;
+    $('supportDetail').hidden = !supDetail;
+    $('supportPhoneRow').hidden = !supPhone;
+    setPhoneLink($('supportPhone'), supPhone, '');
+    $('supportEmailRow').hidden = !supEmail;
+    if (supEmail) {
+      const mail = document.createElement('a');
+      mail.href = `mailto:${supEmail}`;
+      mail.textContent = supEmail;
+      $('supportEmail').replaceChildren(mail);
+    } else {
+      $('supportEmail').replaceChildren();
+    }
+    $('supportScheduleRow').hidden = !supSchedule;
+    $('supportSchedule').textContent = supSchedule;
     $('allRoutes').href = catalog();
     const photos = (data.fotos || []).filter((photo) => imageUrl(photo.IMG_URL_BUS));
     if (photos.length) {
