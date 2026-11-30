@@ -13,7 +13,8 @@ test('RFC-000078: migración 014, reversión, frecuencias sin cupos, CC-02 indep
 }, async () => {
     const root = path.join(__dirname, '..');
     const database = `RFC78_TEST_${randomBytes(5).toString('hex')}`;
-    const config = { server: '127.0.0.1', user: 'sa', password, database: 'master', options: { trustServerCertificate: true } };
+    const config = { server: '127.0.0.1', port: Number(process.env.CC01_SQL_TEST_PORT || 1433),
+        user: 'sa', password, database: 'master', options: { trustServerCertificate: true } };
     const master = await new sql.ConnectionPool(config).connect();
     let sandbox;
     let created = false;
@@ -36,6 +37,7 @@ test('RFC-000078: migración 014, reversión, frecuencias sin cupos, CC-02 indep
         await run('database/scripts/script_bd.sql', 'utf16le');
         await run('database/scripts/009_rol_chofer.sql');
         await run('database/scripts/010_operacion_viajes.sql');
+        await run('database/scripts/migracion_cedula_usuario.sql');
         await run('database/scripts/migracion_pasajeros_facturacion.sql');
         await run('database/scripts/011_frecuencias_vigencia.sql');
         await run('database/scripts/012_frecuencias_catalogo_cupos.sql');
@@ -61,7 +63,8 @@ test('RFC-000078: migración 014, reversión, frecuencias sin cupos, CC-02 indep
                 ('UCN01','Control','Uno','cn1@example.test','sin-login','099','1','R004','CTC01'),
                 ('UCN02','Control','Dos','cn2@example.test','sin-login','099','1','R004','CTC01'),
                 ('UVENT','Ventanilla','Uno','vent@example.test','sin-login','099','1','R003','CTC01'),
-                ('UPASA','Pasajero','Uno','pasa@example.test','sin-login','099','1','R005',NULL);
+                ('UPASA','Pasajero','Uno','pasa@example.test','sin-login','099','1','R005',NULL),
+                ('UPASB','Pasajero','Dos','pasb@example.test','sin-login','098','1','R005',NULL);
             INSERT dbo.TIPOS_ASIENTOS VALUES ('TTC01','NORMAL',8);
             INSERT dbo.BUSES (ID_BUS,NUM_BUS,PLA_BUS,ANIO_BUS,NUM_PIS,EST_BUS,ID_COP_PER) VALUES
                 ('BTC01','10','TBA-0010',2023,1,'ACTIVO','CTC01'),
@@ -69,7 +72,8 @@ test('RFC-000078: migración 014, reversión, frecuencias sin cupos, CC-02 indep
                 ('BTC03','30','TBA-0030',2024,1,'ACTIVO','CTC01');
             INSERT dbo.ASIENTOS_BUS (ID_ASI,PIS_ASI,ID_BUS_PER,ID_TIP_PER) VALUES
                 ('ATC01',1,'BTC01','TTC01'),('ATC02',1,'BTC01','TTC01'),
-                ('ATC03',1,'BTC02','TTC01'),('ATC04',1,'BTC03','TTC01');
+                ('ATC03',1,'BTC02','TTC01'),('ATC04',1,'BTC03','TTC01'),
+                ('ATC05',1,'BTC01','TTC01');
             INSERT dbo.RESOLUCIONES_ANT (ID_RES,FEC_EMI_RES,CUP_FRE_MAX,ID_COP_PER,FEC_INI_VIG_RES)
                 VALUES ('RTC01','${hoy}',1,'CTC01','${hoy}');
             INSERT dbo.FRECUENCIAS (ID_FRE,CIU_ORI_FRE,CIU_DES_FRE,FEC_HOR_INI_FRE,EST_RES,ID_RES_PER)
@@ -84,6 +88,8 @@ test('RFC-000078: migración 014, reversión, frecuencias sin cupos, CC-02 indep
 
         await run('database/scripts/014_reversion_frecuencias_resoluciones.sql');
         await run('database/scripts/014_simplificar_frecuencias_sin_resoluciones.sql');
+        await run('database/scripts/016_reservas_temporizador_transferencia_oficinista.sql');
+        await run('database/scripts/019_nombre_pasajero_boleto.sql');
 
         await exerciseApi(sandbox, hoy, manana);
     } finally {
@@ -104,12 +110,16 @@ async function exerciseApi(connection, hoy, manana) {
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
 
-    const cookies = Object.fromEntries(['UGEST1', 'UGEST2', 'UVENT', 'UPASA'].map((id) => [id, `transporte_sid=${store.create(id)}`]));
+    const cookies = Object.fromEntries(['UGEST1', 'UGEST2', 'UVENT', 'UPASA', 'UPASB'].map((id) => [id, `transporte_sid=${store.create(id)}`]));
     async function http(method, url, user, body) {
-        const headers = { 'X-Transport-Client': '1', 'Content-Type': 'application/json' };
+        const headers = { 'X-Transport-Client': '1' };
+        if (body !== undefined && !(body instanceof FormData)) {
+            headers['Content-Type'] = 'application/json';
+            body = JSON.stringify(body);
+        }
         if (user) headers.Cookie = cookies[user];
         const response = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, {
-            method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+            method, headers, body
         });
         return { status: response.status, ...(await response.json()) };
     }
@@ -203,14 +213,61 @@ async function exerciseApi(connection, hoy, manana) {
         const mapa = await http('GET', `/usuario/reservas/${idHoja}/asientos`);
         assert.equal(mapa.viaje.cupoPasajerosDisponible, null);
 
-        // Dos compras en asientos distintos deben pasar ambas (sin CUPO_PASAJEROS_AGOTADO)
-        const v1 = await http('POST', '/usuario/reservas', 'UPASA', {
-            idHoja, idAsientos: '["ATC01"]', metodoPago: 'TRANSFERENCIA', cedulaTitular: 'UPASA'
-        });
+        const viajeros = [
+            { usuario: 'UPASA', asiento: 'ATC01', nombre: 'Pasajero Uno', cedula: 'TEST001' },
+            { usuario: 'UPASB', asiento: 'ATC02', nombre: 'Pasajero Dos', cedula: 'TEST002' }
+        ];
+        const reservas = '/usuario/reservas';
+        const bloquear = (usuario, asiento) => http('POST', reservas + '/bloqueos', usuario, { idHoja, asientos: [asiento] });
+        const comprobante = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64');
+        for (const viajero of viajeros) {
+            const bloqueo = await bloquear(viajero.usuario, viajero.asiento);
+            assert.equal(bloqueo.status, 201, JSON.stringify(bloqueo));
+            assert.equal(bloqueo.reservas.length, 1);
+            const [boleto] = bloqueo.reservas;
+            assert.equal(boleto.estadoRevision, 'PENDIENTE_COMPROBANTE');
+            assert.equal(boleto.segundosRestantes, 300);
+            const activos = await http('GET', `${reservas}/${idHoja}/bloqueos`, viajero.usuario);
+            assert.equal(activos.status, 200, JSON.stringify(activos));
+            assert.equal(activos.bloqueos.length, 1);
+            const [activo] = activos.bloqueos;
+            assert.equal(activo.boleto, boleto.idBoleto);
+            assert.equal(activo.asiento, viajero.asiento);
+            const restante = Date.parse(activo.vence) - Date.parse(activo.ahora);
+            assert.ok(restante > 0 && restante <= 301_000);
+            if (viajero === viajeros[0]) {
+                const duplicado = await bloquear('UPASB', viajero.asiento);
+                assert.equal(duplicado.status, 409, JSON.stringify(duplicado));
+            }
+
+            const form = new FormData();
+            form.set('idHoja', idHoja);
+            form.set('idBoletos', JSON.stringify([activo.boleto]));
+            form.set('pasajeros', JSON.stringify([{ asiento: viajero.asiento, nombre: viajero.nombre,
+                cedula: viajero.cedula, documento: 'extranjero', tipo: 'ADULTO' }]));
+            form.set('metodoPago', 'TRANSFERENCIA');
+            form.set('comprobante', new Blob([comprobante], { type: 'image/png' }), 'comprobante.png');
+            const confirmada = await http('POST', reservas, viajero.usuario, form);
+            assert.equal(confirmada.status, 200, JSON.stringify(confirmada));
+            assert.deepEqual(confirmada.boletos, [activo.boleto]);
+            assert.equal(confirmada.estadoRevision, 'EN_REVISION');
+
+            const { recordset } = await connection.request().input('boleto', sql.VarChar(5), activo.boleto)
+                .query(`SELECT ID_USU_FIN, ID_ASI_PER, NOM_PAS_BOL, CED_PAS_BOL, EST_BOL, EST_REV_PAG,
+                               FEC_EXP_RES_UTC, COM_PAG_URL FROM dbo.BOLETOS WHERE ID_BOL=@boleto`);
+            const [fila] = recordset;
+            assert.ok(fila);
+            const { COM_PAG_URL, ...datos } = fila;
+            assert.match(COM_PAG_URL, /^\/api\/comprobantes\/[a-f0-9-]{36}\.png$/);
+            const archivo = await fs.promises.readFile(path.join(__dirname, '../backend/private_media/comprobantes', path.basename(COM_PAG_URL)));
+            assert.deepEqual(archivo, comprobante);
+            assert.deepEqual(datos, { ID_USU_FIN: viajero.usuario, ID_ASI_PER: viajero.asiento,
+                NOM_PAS_BOL: viajero.nombre, CED_PAS_BOL: viajero.cedula, EST_BOL: 'RESERVADO',
+                EST_REV_PAG: 'EN_REVISION', FEC_EXP_RES_UTC: null });
+        }
         const v2 = await http('POST', '/oficinista/boletos/ventanilla', 'UVENT', {
-            ID_HOJ_PER: idHoja, ID_ASI_PER: 'ATC02', PRE_FIN_BOL: 8, MET_PAG_BOL: 'EFECTIVO'
+            ID_HOJ_PER: idHoja, ID_ASI_PER: 'ATC05', PRE_FIN_BOL: 8, MET_PAG_BOL: 'EFECTIVO'
         });
-        assert.equal(v1.status, 201, JSON.stringify(v1));
         assert.equal(v2.status, 201, JSON.stringify(v2));
 
         // Suspender frecuencia la oculta del catálogo público
@@ -222,5 +279,11 @@ async function exerciseApi(connection, hoy, manana) {
         if (prevDb) require.cache[config] = prevDb;
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
+        const archivos = await connection.request().query('SELECT DISTINCT COM_PAG_URL FROM dbo.BOLETOS WHERE COM_PAG_URL IS NOT NULL');
+        for (const { COM_PAG_URL } of archivos.recordset) {
+            if (/^\/api\/comprobantes\/[a-f0-9-]{36}\.png$/.test(COM_PAG_URL)) {
+                await fs.promises.unlink(path.join(__dirname, '../backend/private_media/comprobantes', path.basename(COM_PAG_URL)));
+            }
+        }
     }
 }
