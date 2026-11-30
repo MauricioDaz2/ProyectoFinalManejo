@@ -6,12 +6,22 @@ const categories = require('../services/routeCategories');
 //   OPERANDO      -> bus asignado/en operación
 //   PARADA        -> bus en retén, disponible para suplir emergencias
 //   MANTENIMIENTO -> bus fuera de servicio
+const scopeCooperativa = (req) => {
+    if (!req.auth || req.auth.rolId === 'R001') return null;
+    return String(req.auth.cooperativaId || '').trim().toUpperCase();
+};
+
 const listarFlota = async (req, res) => {
     const { estado } = req.query;
+    const coopId = scopeCooperativa(req);
+    if (coopId === '') {
+        return res.status(403).json({ success: false, message: 'Cooperativa no asignada.' });
+    }
 
     try {
         const pool = await conectarBD();
         const request = pool.request();
+        const condiciones = [];
 
         let query = `
             SELECT B.ID_BUS,
@@ -23,14 +33,23 @@ const listarFlota = async (req, res) => {
                    B.EST_BUS,
                    B.ID_COP_PER,
                    C.NOM_COP,
-                   (SELECT COUNT(*) FROM ASIENTOS_BUS) AS TOTAL_ASIENTOS
+                   (SELECT COUNT(*) FROM ASIENTOS_BUS A WHERE A.ID_BUS_PER = B.ID_BUS) AS TOTAL_ASIENTOS
             FROM BUSES B
             INNER JOIN COOPERATIVAS C ON B.ID_COP_PER = C.ID_COP
         `;
 
+        if (coopId) {
+            request.input('cooperativa', sql.VarChar(5), coopId);
+            condiciones.push('B.ID_COP_PER = @cooperativa');
+        }
+
         if (estado) {
             request.input('estado', sql.VarChar, estado);
-            query += ' WHERE B.EST_BUS = @estado';
+            condiciones.push('B.EST_BUS = @estado');
+        }
+
+        if (condiciones.length > 0) {
+            query += ` WHERE ${condiciones.join(' AND ')}`;
         }
 
         query += ' ORDER BY B.NUM_BUS';
@@ -52,6 +71,10 @@ const listarFlota = async (req, res) => {
 const asignarBusReemplazo = async (req, res) => {
     const { idHoja } = req.params;
     const { idBusRee } = req.body;
+    const coopId = scopeCooperativa(req);
+    if (coopId === '') {
+        return res.status(403).json({ success: false, message: 'Cooperativa no asignada.' });
+    }
 
     if (!/^[A-Z0-9_-]{1,5}$/i.test(idHoja || '') || !/^[A-Z0-9_-]{1,5}$/i.test(idBusRee || '')) {
         return res.status(400).json({ success: false, message: 'Debe indicar el bus de reemplazo.' });
@@ -63,6 +86,9 @@ const asignarBusReemplazo = async (req, res) => {
                 SELECT H.*,F.ID_COP_PER FROM dbo.HOJAS_RUTAS H JOIN dbo.FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
                 WHERE H.ID_HOJ=@idHoja`);
             if (!hoja) throw cc.fail(404, 'HOJA_NO_ENCONTRADA', 'Hoja de ruta no encontrada.');
+            if (coopId && String(hoja.ID_COP_PER || '').trim().toUpperCase() !== coopId) {
+                throw cc.fail(404, 'HOJA_NO_ENCONTRADA', 'Hoja de ruta no disponible en tu cooperativa.');
+            }
             const actual = hoja.ID_BUS_REE || hoja.ID_BUS_PER;
             if (idBusRee.toUpperCase() === actual || idBusRee.toUpperCase() === hoja.ID_BUS_PER) {
                 throw cc.fail(400, 'BUS_REEMPLAZO_INVALIDO', 'Selecciona un bus distinto del bus actual y del bus original.');
@@ -70,6 +96,9 @@ const asignarBusReemplazo = async (req, res) => {
             const { recordset: [ree] } = await db.request().input('idBusRee', sql.VarChar(5), idBusRee)
                 .query('SELECT ID_BUS,EST_BUS,ID_COP_PER FROM dbo.BUSES WHERE ID_BUS=@idBusRee');
             if (!ree) throw cc.fail(404, 'BUS_NO_ENCONTRADO', 'El bus de reemplazo no existe.');
+            if (coopId && String(ree.ID_COP_PER || '').trim().toUpperCase() !== coopId) {
+                throw cc.fail(404, 'BUS_NO_ENCONTRADO', 'El bus de reemplazo no pertenece a tu cooperativa.');
+            }
             if (ree.ID_COP_PER !== hoja.ID_COP_PER || !['ACTIVO','PARADA','1'].includes(ree.EST_BUS)) {
                 throw cc.fail(409, 'BUS_REEMPLAZO_NO_DISPONIBLE', 'El reemplazo debe estar disponible y pertenecer a la cooperativa de la hoja.');
             }
@@ -107,13 +136,21 @@ const asignarBusReemplazo = async (req, res) => {
 
 const listarAsientosBus = async (req, res) => {
     const { idBus } = req.params;
+    const coopId = scopeCooperativa(req);
+    if (coopId === '') {
+        return res.status(403).json({ success: false, message: 'Cooperativa no asignada.' });
+    }
 
     try {
         const pool = await conectarBD();
 
-        const bus = await pool.request()
-            .input('idBus', sql.VarChar, idBus)
-            .query('SELECT ID_BUS, NUM_BUS, PLA_BUS, NUM_PIS FROM BUSES WHERE ID_BUS = @idBus');
+        const reqBus = pool.request().input('idBus', sql.VarChar, idBus);
+        let busSql = 'SELECT ID_BUS, NUM_BUS, PLA_BUS, NUM_PIS FROM BUSES WHERE ID_BUS = @idBus';
+        if (coopId) {
+            reqBus.input('cooperativa', sql.VarChar(5), coopId);
+            busSql += ' AND ID_COP_PER = @cooperativa';
+        }
+        const bus = await reqBus.query(busSql);
 
         if (bus.recordset.length === 0) {
             return res.status(404).json({ success: false, message: 'El bus indicado no existe.' });
