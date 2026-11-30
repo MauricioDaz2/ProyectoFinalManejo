@@ -470,22 +470,27 @@
   }
 
   async function registrarPasajero() {
+    const validator = window.EcuadorValidation;
     const cedula = cedulaPasajero.value.replace(/\D/g, '');
     const nombre = nombrePasajero.value.trim();
     const apellido = apellidoPasajero.value.trim();
-    const telefono = telefonoPasajero.value.replace(/\D/g, '');
-    const correo = correoPasajero.value.trim();
+    const telefono = validator ? validator.phone(telefonoPasajero.value) : telefonoPasajero.value.trim().replace(/[\s()-]/g, '').replace(/^\+593/, '0');
+    const correo = correoPasajero.value.trim().toLowerCase();
 
-    if (!/^\d{6,10}$/.test(cedula)) {
-      App.aviso('La cédula debe tener entre 6 y 10 dígitos.', 'error');
+    if (validator ? !validator.cedula(cedula) : !/^\d{10}$/.test(cedula)) {
+      App.aviso('La cédula ecuatoriana ingresada no es válida.', 'error');
       return;
     }
-    if (!nombre || !apellido) {
-      App.aviso('Nombres y apellidos son obligatorios.', 'error');
+    if (!nombre || nombre.length > 15 || !apellido || apellido.length > 15) {
+      App.aviso('Nombres y apellidos son obligatorios (máximo 15 caracteres).', 'error');
       return;
     }
-    if (!/^\d{7,10}$/.test(telefono)) {
-      App.aviso('El teléfono debe tener entre 7 y 10 dígitos.', 'error');
+    if (validator ? !validator.isValidPhone(telefono) : !/^(09\d{8}|0[2-7]\d{7})$/.test(telefono)) {
+      App.aviso('Ingresa un teléfono fijo (02-07, 9 dígitos) o celular ecuatoriano (09, 10 dígitos).', 'error');
+      return;
+    }
+    if (correo && (validator ? !validator.email(correo, 40) : (correo.length > 40 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)))) {
+      App.aviso('El correo electrónico no es válido (máximo 40 caracteres).', 'error');
       return;
     }
 
