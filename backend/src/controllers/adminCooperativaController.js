@@ -3,6 +3,7 @@ const registration=require('../services/companyRegistration');
 const access=require('../security/permissions');
 const management=require('../services/companyAdministration');
 const featured=require('../services/featuredFrequencies');
+const permits=require('../services/companyPermits');
 
 const columnas = `
     ID_COP, NOM_COP, RUC_COP, DIR_COP,
@@ -98,4 +99,22 @@ async function obtenerDestacadas(req,res) {
 async function actualizarDestacadas(req,res) {
  try{const pool=await conectarBD();const resultado=await featured.setLimit(pool,codigo(req.params.id),req.body?.limite);return res.json({success:true,...resultado,message:`Límite de frecuencias destacadas actualizado a ${resultado.limite}.`});}catch(error){return manejarError(res,error);}
 }
-module.exports={obtenerDestacadas,actualizarDestacadas,listarCooperativas,obtenerCooperativa,crearCooperativa,actualizarCooperativa,cambiarEstadoCooperativa,eliminarCooperativa,personal};
+async function subirPermiso(req,res) {
+ try{const permiso=await permits.savePermit(req.auth,codigo(req.params.id),req.file);return res.status(200).json({success:true,permiso,message:'Permiso de funcionamiento guardado correctamente.'});}
+ catch(error){return manejarError(res,error);}
+}
+async function descargarPermiso(req,res) {
+ try{
+  const doc=await permits.readPermit(req.auth,codigo(req.params.id));
+  const safeAscii=doc.nombre.replace(/["\\\r\n]/g,'_');
+  res.set({
+   'Content-Type':doc.mime,
+   'Content-Disposition':`inline; filename="${safeAscii}"`,
+   'X-Content-Type-Options':'nosniff',
+   'Cache-Control':'no-store',
+   'Content-Security-Policy':"default-src 'none'; sandbox"
+  });
+  return res.sendFile(doc.filePath);
+ }catch(error){return manejarError(res,error);}
+}
+module.exports={obtenerDestacadas,actualizarDestacadas,subirPermiso,descargarPermiso,listarCooperativas,obtenerCooperativa,crearCooperativa,actualizarCooperativa,cambiarEstadoCooperativa,eliminarCooperativa,personal};
