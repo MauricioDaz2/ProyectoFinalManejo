@@ -33,7 +33,7 @@ const busPhotoUpload = multer({
 router.use(cooperativaScope);
 router.use((req, res, next) => {
     const [,resource,action] = req.path.split('/');
-    const permission = { buses: 'buses', 'plantillas-bus': 'buses', 'grupos-programacion': 'rutas', asientos: 'buses', 'tipos-asiento': 'buses', resoluciones: 'resoluciones', frecuencias: 'rutas', 'catalogo-territorial': 'rutas', 'categorias-operativas': 'rutas', 'hojas-ruta': req.method === 'GET' && action !== 'disponibilidad' ? 'salidas' : 'rutas', resumen: 'reportes' }[resource];
+    const permission = { buses: 'buses', parada: 'buses', 'plantillas-bus': 'buses', 'grupos-programacion': 'rutas', asientos: 'buses', 'tipos-asiento': 'buses', resoluciones: 'resoluciones', frecuencias: 'rutas', 'catalogo-territorial': 'rutas', 'categorias-operativas': 'rutas', 'hojas-ruta': req.method === 'GET' && action !== 'disponibilidad' ? 'salidas' : 'rutas', resumen: 'reportes' }[resource];
     if (!permission) return next();
     require('../security/permissions').requirePermission(permission)(req, res, next);
 });
@@ -68,6 +68,7 @@ const {
     obtenerParadasFrecuencia,
     actualizarParadasFrecuencia,
     cambiarEstadoFrecuencia,
+    destacarFrecuencia,
     eliminarFrecuencia,
     listarHojasRuta,
     crearHojaRuta,
@@ -115,11 +116,16 @@ router.post('/frecuencias', crearFrecuencia);
 router.put('/frecuencias/:id', actualizarFrecuencia);
 router.put('/frecuencias/:id/categoria', batches.setFrequency);
 router.patch('/frecuencias/:id/estado', cambiarEstadoFrecuencia);
+router.put('/frecuencias/:id/destacada', destacarFrecuencia);
 router.delete('/frecuencias/:id', eliminarFrecuencia);
 
 router.get('/grupos-programacion', groups.handle(groups.list));
 router.post('/grupos-programacion', groups.handle(groups.edit));
 router.post('/grupos-programacion/generar', groups.handle(groups.generate));
+const adminParadaController = require('../controllers/adminParadaController');
+router.get('/parada/flota', adminParadaController.listarFlota);
+router.put('/parada/asignar/:idHoja', adminParadaController.asignarBusReemplazo);
+router.get('/parada/buses/:idBus/asientos', adminParadaController.listarAsientosBus);
 router.get('/hojas-ruta', listarHojasRuta);
 router.get('/hojas-ruta/disponibilidad', batches.availability);
 router.post('/hojas-ruta/lotes', batches.create);

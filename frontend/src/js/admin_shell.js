@@ -20,10 +20,27 @@
   document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
   const nav = [
     ['Inicio', [['dashboard.html', 'home', 'Dashboard']]],
-    ['Gestión', [['cooperativas.html', 'building', 'Cooperativas'], ['parada_buses.html', 'bus', 'Parada de Buses']]],
+    ['Gestión', [['cooperativas.html', 'building', 'Cooperativas']]],
     ['Personal operativo', [['usuarios.html#oficinistas', 'person', 'Oficinistas'], ['usuarios.html#controladores', 'people', 'Controladores']]]
   ];
-  $('adminSidebar').innerHTML = `<div class="admin-brand"><span class="dash-brand-icon">${icon('bus')}</span><div><div class="brand-name">Transporte Admin</div><div class="brand-subtitle">Gestión interprovincial</div></div></div>${nav.map(([title, links]) => `<p class="nav-heading">${title}</p><nav class="admin-nav" aria-label="${title}">${links.map(([href, symbol, label]) => `<a class="nav-link${href === location.pathname.split('/').pop() ? ' active' : ''}" href="${href}"${href === location.pathname.split('/').pop() ? ' aria-current="page"' : ''}>${icon(symbol)}<span>${label}</span></a>`).join('')}</nav>`).join('')}<div class="dash-sidebar-card">${icon('route')}<strong>Sistema de Transporte<br>Interprovincial</strong><p>Gestión, control y operación<br>en un solo lugar.</p><small>Universidad Técnica de Ambato</small></div>`;
+  const isLinkActive = (href) => {
+    const page = (location.pathname || '').split('/').pop();
+    const [file, hash] = href.split('#');
+    if (file !== page) return false;
+    if (!hash) return true;
+    const currentHash = (location.hash || '').slice(1) || 'oficinistas';
+    return currentHash === hash;
+  };
+  $('adminSidebar').innerHTML = `<div class="admin-brand"><span class="dash-brand-icon">${icon('bus')}</span><div><div class="brand-name">Transporte Admin</div><div class="brand-subtitle">Gestión interprovincial</div></div></div>${nav.map(([title, links]) => `<p class="nav-heading">${title}</p><nav class="admin-nav" aria-label="${title}">${links.map(([href, symbol, label]) => `<a class="nav-link${isLinkActive(href) ? ' active' : ''}" href="${href}"${isLinkActive(href) ? ' aria-current="page"' : ''}>${icon(symbol)}<span>${label}</span></a>`).join('')}</nav>`).join('')}<div class="dash-sidebar-card">${icon('route')}<strong>Sistema de Transporte<br>Interprovincial</strong><p>Gestión, control y operación<br>en un solo lugar.</p><small>Universidad Técnica de Ambato</small></div>`;
+  const syncNav = () => {
+    $('adminSidebar')?.querySelectorAll?.('.nav-link').forEach((link) => {
+      const active = isLinkActive(link.getAttribute('href') || '');
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+  };
+  window.addEventListener?.('hashchange', syncNav);
   const avatar = document.createElement('span');
   avatar.className = 'dash-avatar';
   avatar.innerHTML = icon('person');
