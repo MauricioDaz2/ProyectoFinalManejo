@@ -92,7 +92,7 @@ test('personal, permisos y perfiles: flujo HTTP con persistencia aislada', async
   const principalAccount=(id,extras={})=>{const value=account(id,'R002',extras);delete value.EST_USU;delete value.ID_ROL_PER;return {...value,tipoDocumento:'extranjero'};};
   async function login(id,password='Prueba-segura-2026') {const r=await request('/auth/login',{user:null,method:'POST',body:{correo:state.users[id].COR_USU,password}});assert.equal(r.status,200,await r.clone().text());cookies[id]=r.headers.get('set-cookie').split(';')[0];return (await r.json()).usuario;}
   await t.test('A: R001 registra cooperativa y primera cuenta principal con hash',async()=>{
-    const company=await request('/admin/cooperativas',{method:'POST',body:{NOM_COP:'Empresa prueba',RUC_COP:'1234567890001',DIR_COP:'Direccion prueba',TEL_COP:'0999999999',EST_COP:'1',PROVINCIA_COP:'Tungurahua',CIUDAD_COP:'Ambato',COR_INS_COP:'info@example.test',responsable:principalAccount('MAIN1')}});assert.equal(company.status,201,await company.clone().text());
+    const company=await request('/admin/cooperativas',{method:'POST',body:{NOM_COP:'Empresa prueba',RUC_COP:'1710034065001',DIR_COP:'Direccion prueba',TEL_COP:'0999999999',EST_COP:'1',PROVINCIA_COP:'Tungurahua',CIUDAD_COP:'Ambato',COR_INS_COP:'info@example.test',responsable:principalAccount('MAIN1')}});assert.equal(company.status,201,await company.clone().text());
     assert.equal(state.principals.CP001,'MAIN1');assert.match(state.users.MAIN1.CON_USU,/^\$2b\$12\$/);assert.equal((await company.json()).cooperativa.CON_USU,undefined);await login('MAIN1');
   });
   await t.test('B/C: principal crea gestor; permisos se comprueban en cada petición',async()=>{
@@ -116,20 +116,20 @@ test('personal, permisos y perfiles: flujo HTTP con persistencia aislada', async
     }
   });
   await t.test('registro ampliado: principal obligatorio, varios gestores y rollback completo',async()=>{
-    const company={NOM_COP:'Empresa de prueba con nombre extenso',NOM_COM_COP:'Comercial de prueba',RUC_COP:'0198765432001',DIR_COP:'Direccion de mas de veinte caracteres',TEL_COP:'+593 99 999 9999',EST_COP:'1',PROVINCIA_COP:'Azuay',CIUDAD_COP:'Cuenca',COR_INS_COP:'empresa@example.test',responsable:principalAccount('MAIN2'),gestores:[principalAccount('EXTRA',{permisos:['dashboard']}),principalAccount('EXTRB',{permisos:['buses']})]};
+    const company={NOM_COP:'Empresa de prueba con nombre extenso',NOM_COM_COP:'Comercial de prueba',RUC_COP:'0190001059001',DIR_COP:'Direccion de mas de veinte caracteres',TEL_COP:'+593 99 999 9999',EST_COP:'1',PROVINCIA_COP:'Azuay',CIUDAD_COP:'Cuenca',COR_INS_COP:'empresa@example.test',responsable:principalAccount('MAIN2'),gestores:[principalAccount('EXTRA',{permisos:['dashboard']}),principalAccount('EXTRB',{permisos:['buses']})]};
     const baseCount=Object.keys(state.companies).length;
     let r=await request('/admin/cooperativas',{method:'POST',body:{...company,responsable:undefined}});assert.equal(r.status,400);
     r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'123'}});assert.equal(r.status,400);assert.ok((await r.json()).fields.RUC_COP);
-    r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'1234567890001'}});assert.equal(r.status,409);
+    r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'1710034065001'}});assert.equal(r.status,409);
     r=await request('/admin/cooperativas',{method:'POST',body:{...company,gestores:[company.gestores[0],principalAccount('EXTRB',{COR_USU:state.users.MAIN1.COR_USU})]}});assert.equal(r.status,409);assert.equal(Object.keys(state.companies).length,baseCount);assert.equal(state.users.MAIN2,undefined);assert.equal(state.users.EXTRA,undefined);
     failPermission=true;r=await request('/admin/cooperativas',{method:'POST',body:company});assert.equal(r.status,500);assert.equal(state.users.MAIN2,undefined);assert.equal(Object.keys(state.companies).length,baseCount);failPermission=false;
-    r=await request('/admin/cooperativas',{method:'POST',body:company});assert.equal(r.status,201,await r.clone().text());assert.equal((await r.json()).cooperativa.ID_COP,'CP003');assert.equal(state.principals.CP003,'MAIN2');assert.deepEqual(state.permissions.EXTRA,['dashboard']);assert.deepEqual(state.permissions.EXTRB,['buses']);assert.equal(state.companies.CP003.RUC_COP,'0198765432001');
+    r=await request('/admin/cooperativas',{method:'POST',body:company});assert.equal(r.status,201,await r.clone().text());assert.equal((await r.json()).cooperativa.ID_COP,'CP003');assert.equal(state.principals.CP003,'MAIN2');assert.deepEqual(state.permissions.EXTRA,['dashboard']);assert.deepEqual(state.permissions.EXTRB,['buses']);assert.equal(state.companies.CP003.RUC_COP,'0190001059001');
     for(const id of ['MAIN2','EXTRA','EXTRB']){const user=await login(id);assert.equal(user.cooperativaId,'CP003');assert.equal((await (await request('/auth/me',{user:id})).json()).usuario.principal,id==='MAIN2');}
     assert.equal((await request('/coop/personal',{user:'EXTRA'})).status,403);
     assert.equal((await request('/coop/personal/MAIN1',{user:'MAIN2'})).status,404);
     r=await request('/admin/cooperativas',{method:'POST',body:company});assert.equal(r.status,409);
-    r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'0298765432001',responsable:{modo:'existente',ID_USU:'OTHER'}}});assert.equal(r.status,400);
-    state.registration=false;r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'0398765432001'}});assert.equal(r.status,503);state.registration=true;
+    r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'1790016919001',responsable:{modo:'existente',ID_USU:'OTHER'}}});assert.equal(r.status,400);
+    state.registration=false;r=await request('/admin/cooperativas',{method:'POST',body:{...company,RUC_COP:'1760001550001'}});assert.equal(r.status,503);state.registration=true;
     assert.equal((await request('/admin/cooperativas',{user:'MAIN1',method:'POST',body:company})).status,403);
   });
   await t.test('ficha: empresa real, personal propio, edición y conflictos simultáneos',async()=>{
