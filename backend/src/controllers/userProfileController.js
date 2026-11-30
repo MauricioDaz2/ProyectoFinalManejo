@@ -6,6 +6,7 @@ const { validateImage } = require('../services/profileImages');
 const { handle } = require('./accountController');
 const { store } = require('../security/sessionStore');
 const { issueSession } = require('../middleware/session');
+const validation = require('../../../frontend/src/js/ecuador_validation');
 const request = (db, id) => new sql.Request(db).input('user', sql.VarChar(10), id);
 async function read(user) {
     const db = await conectarBD();
@@ -28,9 +29,9 @@ async function own(db, id) {
 const save = handle(async (req, res) => {
     const body = req.body;
     if (!body || Object.keys(body).some((k) => !['nombres','apellidos','correo','telefono','passwordActual'].includes(k))) throw access.failure(400, 'Campos no permitidos.');
-    const clean = (v) => typeof v === 'string' ? v.trim() : '';
-    const name = clean(body.nombres), last = clean(body.apellidos), email = clean(body.correo).toLowerCase(), phone = clean(body.telefono);
-    if (!name || !last || name.length > 15 || last.length > 15 || email.length > 40 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{7,20}$/.test(phone)) throw access.failure(400, 'Revisa nombres, apellidos, correo y teléfono.');
+    const clean = validation.clean;
+    const name = clean(body.nombres), last = clean(body.apellidos), email = clean(body.correo).toLowerCase(), phone = validation.phone(clean(body.telefono));
+    if (!name || !last || name.length > 15 || last.length > 15 || !validation.email(email, 40) || !validation.isValidPhone(phone)) throw access.failure(400, 'Revisa nombres, apellidos, correo y teléfono ecuatoriano válido.');
     const changedEmail = await transaction(async (db) => {
         const before = await own(db, req.auth.id);
         const changed = before.COR_USU.trim().toLowerCase() !== email;

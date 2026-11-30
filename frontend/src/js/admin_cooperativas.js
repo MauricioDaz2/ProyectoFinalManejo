@@ -231,6 +231,7 @@
     formulario.reset();
     $('errorFormulario').hidden = true;
     estado.idEnEdicion = cooperativa?.ID_COP || null;
+    estado.originalRuc = cooperativa?.RUC_COP || null;
     const editar = Boolean(cooperativa);
     $('tituloModal').textContent = editar ? 'Editar cooperativa' : 'Nueva cooperativa';
     $('btnGuardarCooperativa').textContent = editar ? 'Guardar cambios' : 'Crear cooperativa y responsables';
@@ -302,7 +303,8 @@
     $('addInitialManager').disabled=managers.length>=10;
   }
   function validation(data) {
-    const errors=window.EcuadorValidation.validate({...data,EST_COP:estado.idEnEdicion?'1':data.EST_COP,responsable:undefined});
+    const options = estado.idEnEdicion ? { allowLegacyRuc: estado.originalRuc } : {};
+    const errors=window.EcuadorValidation.validate({...data,EST_COP:estado.idEnEdicion?'1':data.EST_COP,responsable:undefined}, options);
     if(!estado.idEnEdicion) {
       const ids=new Set(),emails=new Set();
       for(const [i,p]of [data.responsable,...data.gestores].entries()) {
