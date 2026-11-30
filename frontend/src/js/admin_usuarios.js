@@ -231,7 +231,7 @@
         $('descripcionPersonalVacio').textContent = 'Prueba otro nombre o cambia el filtro de estado.';
       } else {
         $('tituloPersonalVacio').textContent = `Todavía no hay ${tipo.toLowerCase()}`;
-        $('descripcionPersonalVacio').textContent = 'Los usuarios registrados en SQL Server aparecerán aquí.';
+        $('descripcionPersonalVacio').textContent = 'Los usuarios registrados aparecerán aquí.';
       }
     }
 
@@ -262,7 +262,7 @@
     estado.errorConexion = false;
     $('btnActualizarPersonal').disabled = true;
     $('btnActualizarPersonal').textContent = 'Actualizando...';
-    mostrarAviso('Consultando usuarios en SQL Server...');
+    mostrarAviso('Consultando usuarios registrados...');
     renderizar();
 
     try {
@@ -279,7 +279,7 @@
         EST_USU: String(usuario.EST_USU ?? '').trim()
       }));
       estado.consultaRealizada = true;
-      mostrarAviso('Conectado a SQL Server. Los registros mostrados provienen de la base de datos.');
+      mostrarAviso('Directorio de usuarios actualizado.');
       return true;
     } catch (error) {
       estado.errorConexion = true;

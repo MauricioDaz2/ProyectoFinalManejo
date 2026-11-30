@@ -28,6 +28,7 @@
     ['dashboard_coop.html','home','Inicio'],
     ['dashboard_coop.html#mi-cooperativa','building','Mi cooperativa'],
     ['gestion_buses.html','bus','Buses','buses'],
+    ['parada_buses.html','clock','Parada de buses','buses'],
     ['resoluciones_ant.html','route','Rutas y frecuencias','rutas'],
     ['dashboard_coop.html#salidas','calendar','Próximas salidas','salidas'],
     ['../oficinista/ventanilla_boletos.html','document','Ventanilla de boletos','ventanilla'],

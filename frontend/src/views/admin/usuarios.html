@@ -6,13 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Personal operativo | Transporte Admin</title>
   <link rel="stylesheet" href="../../assets/admin_layout.css">
+  <link rel="stylesheet" href="../../assets/admin_dashboard.css">
   <link rel="stylesheet" href="../../assets/admin_usuarios.css">
   <script src="../../js/admin_layout.js" defer></script>
+  <script src="../../js/admin_shell.js" defer></script>
   <script src="../../js/admin_usuarios.js" defer></script>
   <link rel="stylesheet" href="../../assets/mi_perfil.css">
   <script src="../../js/mi_perfil.js" defer></script>
 </head>
-<body data-page="usuarios">
+<body class="dashboard-page" data-page="usuarios">
   <div class="admin-shell">
     <aside id="adminSidebar" class="admin-sidebar" aria-label="Menú principal"></aside>
     <div id="menuBackdrop" class="menu-backdrop" hidden></div>
@@ -29,7 +31,7 @@
 
         <div class="staff-notice" id="avisoPersonal" role="status" aria-live="polite">
           <span aria-hidden="true">ⓘ</span>
-          <p id="mensajeConexionPersonal">Conectando con la base de datos...</p>
+          <p id="mensajeConexionPersonal">Cargando usuarios registrados...</p>
         </div>
 
         <section class="staff-summary" aria-label="Resumen de usuarios">
@@ -106,7 +108,7 @@
             <div id="personalVacio" class="staff-empty" role="status" aria-live="polite">
               <span class="staff-empty-icon" aria-hidden="true">▤</span>
               <h3 id="tituloPersonalVacio">Todavía no hay registros</h3>
-              <p id="descripcionPersonalVacio">Los usuarios registrados en SQL Server aparecerán aquí.</p>
+              <p id="descripcionPersonalVacio">Los usuarios registrados aparecerán aquí.</p>
             </div>
           </div>
           <footer class="staff-table-footer">

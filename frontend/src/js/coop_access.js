@@ -24,7 +24,7 @@
       }
       const permission = href.includes('personal.html') ? 'trabajadores'
         : href.includes('personalizar.html') ? 'personalizacion'
-        : href.includes('gestion_buses.html') ? 'buses'
+        : href.includes('gestion_buses.html') || href.includes('parada_buses.html') ? 'buses'
         : href.includes('resoluciones_ant.html') ? 'rutas'
         : (href.includes('ventanilla_boletos.html') || href.includes('validacion_reservas.html')) ? 'ventanilla'
         : null;

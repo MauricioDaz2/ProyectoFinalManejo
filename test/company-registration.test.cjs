@@ -2,11 +2,11 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const V=require('../frontend/src/js/ecuador_validation');
 const R=require('../backend/src/services/companyRegistration');
-const company=()=>({NOM_COP:'Empresa',NOM_COM_COP:'Comercial',RUC_COP:'0198765432001',DIR_COP:'Dirección extensa de pruebas sin datos reales',TEL_COP:'0999999999',EST_COP:'1',PROVINCIA_COP:'Azuay',CIUDAD_COP:'Cuenca',COR_INS_COP:'empresa@example.test'});
-test('RUC de sociedad: formato de 13 dígitos, ceros iniciales, sin módulo 11 indebido',()=>{
-  for(const ruc of ['0198765432001','1765432190001','0199999999001'])assert.equal(V.validate({...company(),RUC_COP:ruc}).RUC_COP,undefined);
-  for(const ruc of ['123',' 019876543200X',198765432001])assert.ok(V.validate({...company(),RUC_COP:ruc}).RUC_COP);
-  assert.equal(R.validate(company(),true).RUC_COP,'0198765432001');
+const company=()=>({NOM_COP:'Empresa',NOM_COM_COP:'Comercial',RUC_COP:'0190001059001',DIR_COP:'Dirección extensa de pruebas sin datos reales',TEL_COP:'0999999999',EST_COP:'1',PROVINCIA_COP:'Azuay',CIUDAD_COP:'Cuenca',COR_INS_COP:'empresa@example.test'});
+test('RUC ecuatoriano SRI: persona natural, entidad pública, sociedad privada y rechazo de dígitos inválidos',()=>{
+  for(const ruc of ['0190001059001','1710034065001','1760001550001','1790016919001'])assert.equal(V.validate({...company(),RUC_COP:ruc}).RUC_COP,undefined);
+  for(const ruc of ['123',' 019000105900X',198765432001,'0198765432001','1790016919000','1760001550000','9990016919001','1770016919001'])assert.ok(V.validate({...company(),RUC_COP:ruc}).RUC_COP);
+  assert.equal(R.validate(company(),true).RUC_COP,'0190001059001');
 });
 test('cédula ecuatoriana: módulo 10, provincia y distinción de documento extranjero',()=>{
   assert.equal(V.cedula('1710034065'),true);

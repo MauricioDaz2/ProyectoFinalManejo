@@ -14,10 +14,10 @@ function nextCode(rows) {
   for(let i=1;i<=999;i++){const id=`CP${String(i).padStart(3,'0')}`;if(!used.has(id))return id;}
   throw access.failure(409,'Se agotaron los códigos CP001–CP999. Se requiere revisar el formato de códigos.');
 }
-function validate(body, editing=false) {
+function validate(body, editing=false, options={}) {
   if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).some(k=>![...Object.keys(columns),'EST_COP','responsable','gestores','version'].includes(k)))throw access.failure(400,'La solicitud contiene campos no permitidos.');
   if(editing && (body.responsable || body.gestores))throw access.failure(400,'Administra el responsable desde la acción correspondiente de la tabla.');
-  const errors=validation.validate({...body,EST_COP:editing?'1':body.EST_COP,responsable:undefined});
+  const errors=validation.validate({...body,EST_COP:editing?'1':body.EST_COP,responsable:undefined}, options);
   if(!editing) {
     if(body.EST_COP!=='1')errors.EST_COP='Una empresa nueva comienza activa con un principal activo.';
     if(!body.responsable || (body.responsable.modo && body.responsable.modo!=='nuevo'))errors.responsable='Registra exactamente un responsable principal.';
@@ -50,17 +50,22 @@ function accountBody(value,company) {
 }
 async function save(user,body,id=null) {
   if(user.rolId!=='R001')throw access.failure(403,'Solo el administrador puede registrar cooperativas.');
-  const data=validate(body,!!id);
   if(id&&!/^[A-Z0-9_-]{1,5}$/.test(id))throw access.failure(400,'Código inválido.');
+  let data=id ? null : validate(body,false);
   const pool=await conectarBD();
   if(!await installed(pool))throw access.failure(503,'El registro ampliado requiere aprobar y aplicar 007_registro_cooperativas.sql. No se guardó ningún cambio.');
   const result=await accounts.transaction(async db=> {
     await accounts.actor(db,user);
     const rows=(await request(db).query('SELECT ID_COP,RUC_COP FROM dbo.COOPERATIVAS WITH (UPDLOCK,HOLDLOCK)')).recordset;
     if(id && !rows.some(row=>row.ID_COP===id))throw access.failure(404,'Cooperativa no encontrada.');
+    if(id) {
+      const current=(await request(db).input('id',sql.VarChar(5),id).query('SELECT C.* FROM dbo.COOPERATIVAS C WITH (UPDLOCK,HOLDLOCK) WHERE C.ID_COP=@id')).recordset[0];
+      records.check(current,body.version);
+      if(body.EST_COP!==current.EST_COP)throw access.failure(400,'Utiliza Gestionar estado para cambiar el estado de la empresa.');
+      data=validate(body,true,{allowLegacyRuc:current.RUC_COP});
+    }
     if(rows.some(row=>row.RUC_COP===data.RUC_COP && row.ID_COP!==id))throw Object.assign(access.failure(409,'Ya existe una cooperativa con ese RUC.'),{fields:{RUC_COP:'Este RUC ya está registrado.'}});
     const code=id || nextCode(rows);
-    if(id) {const current=(await request(db).input('id',sql.VarChar(5),id).query('SELECT C.* FROM dbo.COOPERATIVAS C WITH (UPDLOCK,HOLDLOCK) WHERE C.ID_COP=@id')).recordset[0];records.check(current,body.version);if(body.EST_COP!==current.EST_COP)throw access.failure(400,'Utiliza Gestionar estado para cambiar el estado de la empresa.');}
     const q=request(db).input('id',sql.VarChar(5),code).input('EST_COP',sql.Char(1),body.EST_COP);
     for(const [key,length]of Object.entries(columns))q.input(key,sql.VarChar(length),data[key]);
     const keys=[...Object.keys(columns),...(!id?['EST_COP']:[])];
