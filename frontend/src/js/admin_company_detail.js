@@ -43,6 +43,20 @@
   for(const [key,label]of Object.entries(fields)) {const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=c[key]||'Sin registrar';if(key==='SIT_WEB_COP'&&c[key])try{const url=new URL(c[key]);if(['http:','https:'].includes(url.protocol)){const a=document.createElement('a');a.href=url.href;a.textContent=c[key];a.target='_blank';a.rel='noopener noreferrer';dd.replaceChildren(a);}}catch{}group.append(dt,dd);$('companyData').append(group);}
   for(const [label,value]of [['Estado',states[c.EST_COP]],['Registro',date(c.FEC_REG_COP)],['Último cambio de estado',date(c.EST_CAMBIO_UTC)]]){const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;group.append(dt,dd);$('companyData').append(group);}
   $('companyMigration').hidden=data.estadosDisponibles;$('companyMigration').textContent='Suspensión con motivo e historial de sustituciones: pendiente de autorizar y aplicar la migración 008. Activar y desactivar siguen disponibles.';
+ const permitBox=$('companyPermitBox');
+ if(permitBox) {
+  const disponible=data.permisoDisponible===true,p=data.permiso;
+  $('companyPermitStatus').textContent=!disponible?'Carga de permiso de funcionamiento pendiente de aplicar la migración 020.':p?`Documento actual: ${p.nombre}`:'Todavía no se ha adjuntado el permiso de funcionamiento.';
+  const link=$('companyPermitLink');
+  if(link){
+   link.hidden=!(disponible&&p?.url);
+   if(disponible&&p?.url){try{link.href=new URL(p.url,window.API_BASE_URL||location.origin).href;}catch{link.href=p.url;}link.textContent='Ver / descargar permiso ↗';}
+   else link.removeAttribute('href');
+  }
+  if($('companyPermitUpload'))$('companyPermitUpload').disabled=!disponible;
+  if($('companyPermitInput')){$('companyPermitInput').disabled=!disponible;$('companyPermitInput').value='';}
+  if($('companyPermitFeedback'))$('companyPermitFeedback').textContent='';
+ }
   history($('companyStateHistory'),data.historialEstados);history($('companyPrincipalHistory'),data.historialResponsables,true);
   directories();selectTab(tab);
  }
@@ -88,6 +102,25 @@
  window.addEventListener('company:saved',e=>{const hash='#cooperativa='+encodeURIComponent(e.detail.id);if(location.hash===hash)load();else location.hash=hash;});
  for(const field of ['managerSearch','managerState','workerSearch','workerRole','workerState'])$(field).addEventListener('input',()=>{if(data)directories();});
  $('companyEdit').addEventListener('click',()=>api.edit(data.cooperativa,data.registroDisponible));
+ $('companyPermitUpload')?.addEventListener('click',async()=>{
+  if(busy||!data?.cooperativa?.ID_COP)return;
+  const input=$('companyPermitInput'),feedback=$('companyPermitFeedback'),file=input?.files?.[0];
+  if(!file){if(feedback)feedback.textContent='Selecciona primero un archivo PDF, JPG o PNG.';return;}
+  const okType=['application/pdf','image/jpeg','image/png'].includes(file.type)||/\.(pdf|jpe?g|png)$/i.test(file.name||'');
+  if(!okType){if(feedback)feedback.textContent='Formato no permitido. Usa PDF, JPG o PNG.';return;}
+  if(file.size>8*1024*1024){if(feedback)feedback.textContent='El permiso no puede superar los 8 MB.';return;}
+  const btn=$('companyPermitUpload');if(btn)btn.disabled=true;
+  if(feedback)feedback.textContent='Subiendo permiso de funcionamiento…';
+  try{
+   const base=(window.API_BASE_URL||'http://localhost:3000/api').replace(/\/$/,'');
+   const fd=new FormData();fd.append('permiso',file);
+   const resp=await fetch(`${base}/admin/cooperativas/${encodeURIComponent(data.cooperativa.ID_COP)}/permiso`,{method:'POST',credentials:'include',body:fd});
+   const json=await resp.json().catch(()=>({}));
+   if(!resp.ok||!json.success)throw new Error(json.message||'No se pudo guardar el permiso.');
+   await load();api.notify('Permiso de funcionamiento guardado correctamente.');
+  }catch(err){if(feedback)feedback.textContent=err.message;}
+  finally{if(btn)btn.disabled=false;}
+ });
  function lock(dialog,value) {busy=value;dialog.querySelectorAll('button,input,select,textarea').forEach(n=>{n.disabled=value;});}
  function openAccount(user) {
   if(busy)return;const principal=data.usuarios.find(u=>u.PRINCIPAL),initial=!user&&!principal,company=data.cooperativa.ID_COP;

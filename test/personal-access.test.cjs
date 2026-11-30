@@ -40,6 +40,7 @@ test('personal, permisos y perfiles: flujo HTTP con persistencia aislada', async
       if(query.startsWith('SELECT ANTERIOR,NUEVO'))return {recordsets:[[],[]]};
       if(query.startsWith('SELECT ID_USU FROM dbo.COOPERATIVA_RESPONSABLES WITH'))return result(s.principals[p.company]?[{ID_USU:s.principals[p.company]}]:[]);
       if(query.includes('AS REGISTRO_INSTALADO'))return result([{REGISTRO_INSTALADO:s.registration?1:0}]);
+      if(query.includes('AS PERMISO_INSTALADO'))return result([{PERMISO_INSTALADO:0}]);
       if(query==='SELECT ID_COP,RUC_COP FROM dbo.COOPERATIVAS WITH (UPDLOCK,HOLDLOCK)')return result(Object.values(s.companies));
       if(query.includes('AS PERSONAL_INSTALADO'))return result([{PERSONAL_INSTALADO:s.installed?1:0}]);
       if(query.includes('AS PASSWORD_LENGTH'))return result([{PASSWORD_LENGTH:s.width}]);

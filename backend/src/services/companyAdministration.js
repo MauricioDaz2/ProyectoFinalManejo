@@ -4,6 +4,7 @@ const registration=require('./companyRegistration');
 const access=require('../security/permissions');
 const records=require('./recordVersion');
 const profiles=require('../repositories/cooperativaProfileRepository');
+const permits=require('./companyPermits');
 const {store}=require('../security/sessionStore');
 const request=db=>db.request?db.request():new sql.Request(db);
 const fail=access.failure;
@@ -21,6 +22,7 @@ async function detail(user,id) {
  admin(user);const db=await conectarBD(),row=await company(db,id);
  const people=(await accounts.list(user,db,id)).map(u=>({...u,version:records.version(u)}));
  const states=await capabilities(db);
+ const permisoDisponible=await permits.installed(db);
  let logo=row.LOG_URL_COP;
  const published=await profiles.published(db,id,true);
  if(published?.logo)logo=`/api/admin/cooperativas/${encodeURIComponent(id)}/imagenes/${published.logo}`;
@@ -34,7 +36,7 @@ async function detail(user,id) {
   LEFT JOIN dbo.USUARIOS A ON A.ID_USU=H.ANTERIOR
   LEFT JOIN dbo.USUARIOS U ON U.ID_USU=H.ID_ACTOR
   WHERE H.ID_COP=@company ORDER BY H.FECHA_UTC DESC,H.ID DESC`)).recordsets:[[],[]];
- return {cooperativa:{...row,version:records.version(row)},logo,usuarios:people,permisos:access.catalog,estadosDisponibles:states,registroDisponible:await registration.installed(db),historialEstados:history[0],historialResponsables:history[1]};
+ return {cooperativa:{...row,version:records.version(row)},logo,permisoDisponible,permiso:permisoDisponible?permits.meta(row,id):null,usuarios:people,permisos:access.catalog,estadosDisponibles:states,registroDisponible:await registration.installed(db),historialEstados:history[0],historialResponsables:history[1]};
 }
 async function scoped(user,id,work) {
  admin(user);return accounts.transaction(async db=>{await accounts.actor(db,user);const row=await company(db,id,true);return work(db,row);});

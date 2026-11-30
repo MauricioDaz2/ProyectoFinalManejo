@@ -13,3 +13,11 @@
 .company-page .company-history { list-style:none;padding:0;margin:22px 0 0; }.company-page .company-history li { position:relative;border-left:2px solid #dce4ee;padding:0 0 24px 22px;margin-left:6px;overflow-wrap:anywhere; }.company-page .company-history li::before { content:'';position:absolute;left:-6px;top:5px;width:10px;height:10px;background:#b70c2d;border:2px solid white;border-radius:50%; }.company-page .company-history strong { display:block;color:#193657;line-height:1.5; }.company-page .company-history time { display:block;color:#63748c;font-size:13px;margin:6px 0 12px; }.company-page .company-history p { margin:5px 0;font-size:14px; }.company-page .company-history li:last-child { padding-bottom:4px; }
 @media(max-width:800px) { .company-data { grid-template-columns:1fr 1fr; }.company-detail-header a { margin-left:0; }.company-detail-header h1 { font-size:24px; } }
 @media(max-width:520px) { .company-data,.company-permissions { grid-template-columns:1fr; }.company-tabs button { padding:12px 14px; }.company-section { padding:16px; }.company-account-card { padding:12px; }.company-detail-header { padding:18px;gap:12px; } }
+.company-optional-details { margin-top:14px;padding:12px 14px;border:1px dashed #cfd9e7;border-radius:10px;background:#f8fafd; }
+.company-optional-details > summary { cursor:pointer;font-size:13px;font-weight:600;color:#193657; }
+.company-optional-details[open] > summary { margin-bottom:12px; }
+.company-permit-card { margin-top:18px;padding:16px;border:1px solid #dce4ee;border-radius:12px;background:#f8fafd; }
+.company-permit-header { display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px; }
+.company-permit-header h3 { margin:0;font-size:16px;color:#193657; }
+.company-permit-upload { display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:10px; }
+.company-permit-upload .coop-form-field { flex:1;min-width:220px; }

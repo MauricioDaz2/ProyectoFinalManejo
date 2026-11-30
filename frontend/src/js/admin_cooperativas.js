@@ -229,6 +229,7 @@
   function abrirFormulario(cooperativa = null) {
     if (estado.guardando || estado.cambiandoEstado) return;
     formulario.reset();
+    if ($('permisoArchivo')) $('permisoArchivo').value = '';
     $('errorFormulario').hidden = true;
     estado.idEnEdicion = cooperativa?.ID_COP || null;
     estado.originalRuc = cooperativa?.RUC_COP || null;
@@ -304,7 +305,13 @@
   }
   function validation(data) {
     const options = estado.idEnEdicion ? { allowLegacyRuc: estado.originalRuc } : {};
-    const errors=window.EcuadorValidation.validate({...data,EST_COP:estado.idEnEdicion?'1':data.EST_COP,responsable:undefined}, options);
+    const errors = window.EcuadorValidation.validate({ ...data, EST_COP: estado.idEnEdicion ? '1' : data.EST_COP, responsable: undefined }, options);
+    const archivoPermiso = $('permisoArchivo')?.files?.[0];
+    if (archivoPermiso) {
+      const okType = ['application/pdf', 'image/jpeg', 'image/png'].includes(archivoPermiso.type) || /\.(pdf|jpe?g|png)$/i.test(archivoPermiso.name || '');
+      if (!okType) errors.permisoArchivo = 'Usa un archivo PDF, JPG o PNG válido.';
+      else if (archivoPermiso.size > 8 * 1024 * 1024) errors.permisoArchivo = 'El permiso de funcionamiento no puede superar los 8 MB.';
+    }
     if(!estado.idEnEdicion) {
       const ids=new Set(),emails=new Set();
       for(const [i,p]of [data.responsable,...data.gestores].entries()) {
@@ -373,6 +380,7 @@
     if(!estado.registroDisponible) {mostrarErrorFormulario('Pendiente de aplicar la migración 007. No se guardaron cambios.');return;}
     $('errorFormulario').hidden = true;
     const idEnEdicion = estado.idEnEdicion;
+    const archivoPermiso = $('permisoArchivo')?.files?.[0] || null;
     cambiarGuardando(true);
 
     try {
@@ -381,11 +389,27 @@
         idEnEdicion ? 'PUT' : 'POST',
         datos
       );
+      let mensajePermiso = '';
+      if (archivoPermiso && respuesta?.cooperativa?.ID_COP) {
+        try {
+          const fd = new FormData();
+          fd.append('permiso', archivoPermiso);
+          const up = await fetch(`${API_URL}/${encodeURIComponent(respuesta.cooperativa.ID_COP)}/permiso`, {
+            method: 'POST',
+            credentials: 'include',
+            body: fd
+          });
+          const upJson = await up.json().catch(() => ({}));
+          if (!up.ok || !upJson.success) throw new Error(upJson.message || 'No se pudo subir el permiso de funcionamiento.');
+        } catch (permitError) {
+          mensajePermiso = ` (Nota: cooperativa guardada, pero el permiso falló: ${permitError.message})`;
+        }
+      }
       cambiarGuardando(false);
       pending.clear();
       cerrarFormulario();
       const actualizado = await cargarCooperativas();
-      if (actualizado) mostrarNotificacion(respuesta.message || 'Cooperativa guardada correctamente.');
+      if (actualizado) mostrarNotificacion((respuesta.message || 'Cooperativa guardada correctamente.') + mensajePermiso, Boolean(mensajePermiso));
       window.dispatchEvent(new CustomEvent('company:saved',{detail:{id:respuesta.cooperativa.ID_COP}}));
     } catch (error) {
       if(error.fields)fieldErrors(error.fields);
