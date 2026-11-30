@@ -2,190 +2,217 @@
 <html lang="es">
 <head>
   <script src="../../js/transport_session.js"></script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Parada y Flota - Administración</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-
-        body { background-color: #f4f6f9; color: #333; }
-
-        .layout { display: flex; min-height: 100vh; }
-
-        /* --- Menú lateral --- */
-        .sidebar { width: 250px; background-color: #8B0000; color: #fff; display: flex; flex-direction: column; }
-        .sidebar .brand { padding: 20px; font-size: 18px; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,.2); }
-        .sidebar nav { display: flex; flex-direction: column; padding: 10px 0; }
-        .sidebar nav a { color: #fff; text-decoration: none; padding: 12px 20px; font-size: 15px; transition: background .2s ease; }
-        .sidebar nav a:hover { background-color: rgba(255,255,255,.12); }
-        .sidebar nav a.active { background-color: rgba(0,0,0,.25); font-weight: 600; border-left: 4px solid #fff; }
-
-        /* --- Contenido --- */
-        .content { flex: 1; display: flex; flex-direction: column; }
-        .topbar { background: #fff; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
-        .topbar h1 { font-size: 20px; color: #8B0000; }
-        .topbar .user { font-size: 14px; color: #666; }
-        .topbar .user button { margin-left: 12px; background: #8B0000; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-
-        .main { padding: 25px; }
-
-        .section-title { font-size: 17px; color: #8B0000; margin: 28px 0 12px; }
-        .section-title:first-child { margin-top: 0; }
-
-        .btn { border: none; border-radius: 6px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
-        .btn-primary { background-color: #8B0000; color: #fff; }
-        .btn-primary:hover { background-color: #a00000; }
-        .btn-secondary { background-color: #e6e9ee; color: #333; }
-        .btn-secondary:hover { background-color: #d7dbe2; }
-        .btn-sm { padding: 6px 10px; font-size: 13px; }
-
-        input[type="text"], select { padding: 9px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; background: #fff; }
-        input:focus, select:focus { outline: none; border-color: #8B0000; }
-
-        .card { background: #fff; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,.08); overflow: hidden; }
-        table { width: 100%; border-collapse: collapse; }
-        thead { background-color: #f0f2f5; }
-        th, td { text-align: left; padding: 12px 14px; font-size: 14px; border-bottom: 1px solid #eef0f3; }
-        th { font-weight: 600; color: #555; }
-        tbody tr:hover { background-color: #fafbfc; }
-        .empty { padding: 30px; text-align: center; color: #888; }
-
-        .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; }
-        .badge-operando { background: #e8f0fe; color: #1a56b0; }
-        .badge-parada { background: #e7f6ec; color: #1c7a3d; }
-        .badge-taller { background: #fdecea; color: #b02a20; }
-
-        /* --- Modal --- */
-        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); justify-content: center; align-items: center; z-index: 50; }
-        .modal-overlay.open { display: flex; }
-        .modal { background: #fff; border-radius: 10px; width: 100%; max-width: 520px; padding: 25px; }
-        .modal h2 { color: #8B0000; font-size: 18px; margin-bottom: 18px; }
-        .modal .form-group { margin-bottom: 14px; }
-        .modal .form-group label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-        .modal .form-group select { width: 100%; }
-        .modal .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-        .modal .error { color: #d9534f; font-size: 13px; margin-top: 6px; min-height: 16px; }
-
-        .toast { position: fixed; bottom: 20px; right: 20px; background: #1c7a3d; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 14px; display: none; z-index: 60; }
-        .toast.error { background: #d9534f; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parada de Buses y Flota | Transporte Admin</title>
+  <link rel="stylesheet" href="../../assets/admin_layout.css">
+  <link rel="stylesheet" href="../../assets/admin_dashboard.css">
+  <link rel="stylesheet" href="../../assets/admin_parada.css">
   <link rel="stylesheet" href="../../assets/mi_perfil.css">
+  <script src="../../js/admin_layout.js" defer></script>
+  <script src="../../js/admin_shell.js" defer></script>
+  <script src="../../js/admin_parada.js" defer></script>
   <script src="../../js/mi_perfil.js" defer></script>
 </head>
-<body>
-    <div class="layout">
-        <!-- Menú lateral del módulo: Hojas de Ruta, Parada y Flota (Dev 2) -->
-        <aside class="sidebar">
-            <div class="brand">Transporte Admin</div>
-            <nav>
-                <a href="dashboard.html">Dashboard</a>
-                <a href="parada_buses.html" class="active">Parada (Buses de Contingencia)</a>
-                <a href="#flota">Flota de Unidades</a>
-            </nav>
-        </aside>
+<body class="dashboard-page" data-page="parada">
+  <a class="dash-skip" href="#main-content">Saltar al contenido</a>
 
-        <div class="content">
-            <header class="topbar">
-                <h1>Parada (Buses de Contingencia) y Flota</h1>
-                <div class="user">
-                    <span id="nombreUsuario">Usuario</span>
-                    <button id="btnSalir">Salir</button>
-                </div>
-            </header>
+  <div class="admin-shell">
+    <aside id="adminSidebar" class="admin-sidebar" aria-label="Menú principal"></aside>
+    <div id="menuBackdrop" class="menu-backdrop" hidden></div>
 
-            <main class="main">
-                <!-- Parada: buses de retén disponibles para suplir emergencias -->
-                <h2 class="section-title">Buses en Parada (retén de contingencia)</h2>
-                <div class="card">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>N&#176; bus</th>
-                                <th>Placa</th>
-                                <th>Estado</th>
-                                <th>Cooperativa</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tablaParada">
-                            <tr><td colspan="6" class="empty">Cargando buses en parada...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+    <div class="admin-workspace">
+      <header id="adminTopbar" class="admin-topbar"></header>
 
-                <!-- Flota: estado general y supervisión de asientos -->
-                <h2 class="section-title" id="flota">Flota de Unidades</h2>
-                <div class="card">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>N&#176; bus</th>
-                                <th>Placa</th>
-                                <th>A&#241;o</th>
-                                <th>Pisos</th>
-                                <th>Estado</th>
-                                <th>Asientos</th>
-                                <th>Cooperativa</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tablaFlota">
-                            <tr><td colspan="9" class="empty">Cargando flota...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </main>
+      <main id="main-content" class="admin-main">
+        <div class="page-title">
+          <p class="eyebrow">Administración / Operaciones de Flota</p>
+          <h1>Parada de Buses y Flota</h1>
+          <p>Supervisa las unidades disponibles en retén de contingencia, revisa sus asientos y asigna reemplazos a hojas de ruta.</p>
         </div>
-    </div>
 
-    <!-- Modal: asignar bus de reemplazo -->
-    <div class="modal-overlay" id="modalAsignar">
-        <div class="modal">
-            <h2>Asignar bus de reemplazo</h2>
-            <p style="font-size:14px;color:#555;margin-bottom:14px;">
-                Bus seleccionado: <strong id="busAsignarLabel">-</strong>
-            </p>
-            <div class="form-group">
-                <label for="hojaSelect">Hoja de ruta a cubrir</label>
-                <select id="hojaSelect"></select>
-            </div>
-            <div class="error" id="errorAsignar"></div>
-            <div class="actions">
-                <button class="btn btn-secondary" data-cerrar="modalAsignar">Cancelar</button>
-                <button class="btn btn-primary" id="btnConfirmarAsignar">Asignar</button>
-            </div>
+        <div class="parada-notice" id="avisoParada" role="status" aria-live="polite">
+          <span class="parada-notice-icon" aria-hidden="true">ⓘ</span>
+          <p id="mensajeEstadoParada">Consultando parada de buses y flota registrada...</p>
         </div>
-    </div>
 
-    <!-- Modal: asientos del bus -->
-    <div class="modal-overlay" id="modalAsientos">
-        <div class="modal">
-            <h2>Asientos del bus <span id="busAsientosLabel">-</span></h2>
-            <div class="card">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Piso</th>
-                            <th>Tipo</th>
-                            <th>Precio</th>
-                        </tr>
-                    </thead>
-                    <tbody id="cuerpoAsientos">
-                        <tr><td colspan="4" class="empty">Cargando asientos...</td></tr>
-                    </tbody>
-                </table>
+        <section class="parada-summary" aria-label="Resumen operativo de flota">
+          <article class="parada-summary-card">
+            <span class="parada-summary-label">Flota total</span>
+            <strong id="metricTotalFlota" class="parada-summary-number">0</strong>
+            <span class="parada-summary-detail">Unidades registradas</span>
+          </article>
+          <article class="parada-summary-card">
+            <span class="parada-summary-label">En parada</span>
+            <strong id="metricEnParada" class="parada-summary-number">0</strong>
+            <span class="parada-summary-detail">Disponibles de retén</span>
+          </article>
+          <article class="parada-summary-card">
+            <span class="parada-summary-label">Operando</span>
+            <strong id="metricOperando" class="parada-summary-number">0</strong>
+            <span class="parada-summary-detail">En servicio activo</span>
+          </article>
+          <article class="parada-summary-card">
+            <span class="parada-summary-label">En taller</span>
+            <strong id="metricTaller" class="parada-summary-number">0</strong>
+            <span class="parada-summary-detail">Fuera de operación</span>
+          </article>
+        </section>
+
+        <section id="seccionParada" class="parada-panel" aria-labelledby="tituloParada">
+          <div class="parada-panel-heading">
+            <div>
+              <h2 id="tituloParada">Buses en parada (retén de contingencia)</h2>
+              <p>Unidades habilitadas para cubrir emergencias o reemplazos de última hora.</p>
             </div>
-            <div class="actions">
-                <button class="btn btn-secondary" data-cerrar="modalAsientos">Cerrar</button>
+            <div class="parada-heading-actions">
+              <button type="button" id="btnActualizarParada" class="parada-button parada-button-secondary">Actualizar</button>
             </div>
-        </div>
+          </div>
+
+          <div class="parada-table-scroll">
+            <table class="parada-table" aria-label="Buses en parada">
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">N° bus</th>
+                  <th scope="col">Placa</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Cooperativa</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaParada"></tbody>
+            </table>
+            <div id="paradaVacia" class="parada-empty-state" role="status" aria-live="polite" hidden>
+              <span class="parada-empty-icon" aria-hidden="true">▤</span>
+              <h3>No hay buses en parada</h3>
+              <p>Las unidades en estado PARADA aparecerán disponibles aquí para contingencias.</p>
+            </div>
+          </div>
+
+          <footer class="parada-table-footer">
+            <span id="contadorParada" aria-live="polite">0 buses en parada</span>
+            <span>Módulo de contingencia</span>
+          </footer>
+        </section>
+
+        <section id="flota" class="parada-panel" aria-labelledby="tituloFlota">
+          <div class="parada-panel-heading">
+            <div>
+              <h2 id="tituloFlota">Flota general de unidades</h2>
+              <p>Filtra por unidad, estado operativo o cooperativa y consulta el detalle de asientos.</p>
+            </div>
+          </div>
+
+          <div class="parada-toolbar">
+            <label class="parada-search-field" for="buscarFlota">
+              <span class="parada-field-label">Buscar unidad</span>
+              <input type="search" id="buscarFlota" placeholder="ID, número de bus, placa o cooperativa..." autocomplete="off">
+            </label>
+            <label class="parada-filter-field" for="filtroEstadoFlota">
+              <span class="parada-field-label">Estado</span>
+              <select id="filtroEstadoFlota">
+                <option value="todos">Todos los estados</option>
+                <option value="PARADA">En parada</option>
+                <option value="OPERANDO">Operando</option>
+                <option value="TALLER">En taller</option>
+                <option value="MANTENIMIENTO">Mantenimiento</option>
+              </select>
+            </label>
+            <label class="parada-filter-field" for="filtroCooperativaFlota">
+              <span class="parada-field-label">Cooperativa</span>
+              <select id="filtroCooperativaFlota">
+                <option value="todas">Todas las cooperativas</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="parada-table-scroll">
+            <table class="parada-table" aria-label="Flota de unidades">
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">N° bus</th>
+                  <th scope="col">Placa</th>
+                  <th scope="col">Año</th>
+                  <th scope="col">Pisos</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Asientos</th>
+                  <th scope="col">Cooperativa</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaFlota"></tbody>
+            </table>
+            <div id="flotaVacia" class="parada-empty-state" role="status" aria-live="polite" hidden>
+              <span class="parada-empty-icon" aria-hidden="true">▤</span>
+              <h3>No se encontraron unidades</h3>
+              <p>Ajusta los filtros de búsqueda o registra nuevas unidades desde Gestión de Cooperativas.</p>
+            </div>
+          </div>
+
+          <footer class="parada-table-footer">
+            <span id="contadorFlota" aria-live="polite">0 de 0 unidades</span>
+            <span>Flota registrada</span>
+          </footer>
+        </section>
+      </main>
     </div>
+  </div>
 
-    <div class="toast" id="toast"></div>
+  <dialog id="modalAsignar" class="parada-dialog" aria-labelledby="tituloModalAsignar">
+    <div class="parada-dialog-heading">
+      <div>
+        <p class="parada-dialog-kicker">Contingencia de flota</p>
+        <h2 id="tituloModalAsignar">Asignar bus de reemplazo</h2>
+        <p>Selecciona la hoja de ruta que cubrirá la unidad seleccionada.</p>
+      </div>
+      <button type="button" class="parada-icon-button" data-cerrar="modalAsignar" aria-label="Cerrar ventana">×</button>
+    </div>
+    <div class="parada-dialog-content">
+      <p class="parada-dialog-note">Bus seleccionado: <strong id="busAsignarLabel">—</strong></p>
+      <label class="parada-form-field" for="hojaSelect">
+        <span>Hoja de ruta a cubrir</span>
+        <select id="hojaSelect"></select>
+      </label>
+      <p id="errorAsignar" class="parada-form-error" role="alert"></p>
+    </div>
+    <div class="parada-dialog-actions">
+      <button type="button" class="parada-button parada-button-secondary" data-cerrar="modalAsignar">Cancelar</button>
+      <button type="button" id="btnConfirmarAsignar" class="parada-button parada-button-primary">Confirmar asignación</button>
+    </div>
+  </dialog>
 
-    <script src="../../js/admin_operaciones.js"></script>
+  <dialog id="modalAsientos" class="parada-dialog parada-dialog-wide" aria-labelledby="tituloModalAsientos">
+    <div class="parada-dialog-heading">
+      <div>
+        <p class="parada-dialog-kicker">Distribución de unidad</p>
+        <h2 id="tituloModalAsientos">Asientos del bus <span id="busAsientosLabel">—</span></h2>
+        <p>Listado de asientos registrados por piso, tipo y tarifa base.</p>
+      </div>
+      <button type="button" class="parada-icon-button" data-cerrar="modalAsientos" aria-label="Cerrar ventana">×</button>
+    </div>
+    <div class="parada-dialog-content">
+      <div class="parada-dialog-table-wrap parada-table-scroll">
+        <table class="parada-table parada-table-compact" aria-label="Asientos del bus">
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Piso</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Precio</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpoAsientos"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="parada-dialog-actions">
+      <button type="button" class="parada-button parada-button-secondary" data-cerrar="modalAsientos">Cerrar</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="parada-toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
