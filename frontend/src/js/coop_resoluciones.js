@@ -18,6 +18,8 @@
   const panelFrecuencias = document.getElementById('panelFrecuencias');
   const tabRotacion = document.getElementById('tabRotacion');
   const panelRotacion = document.getElementById('panelRotacion');
+  const tabGrupos = document.getElementById('tabGrupos');
+  const panelGrupos = document.getElementById('panelGrupos');
 
   const formFrecuencia = document.getElementById('formFrecuencia');
   const tituloModalFrecuencia = document.getElementById('tituloModalFrecuencia');
@@ -230,18 +232,23 @@
 
   function cambiarVista(vista) {
     const esRotacion = vista === 'rotacion';
-    const esFrecuencias = !esRotacion;
+    const esFrecuencias = vista === 'frecuencias';
+    const esGrupos = vista === 'grupos';
     tabFrecuencias?.classList?.toggle?.('active', esFrecuencias);
     tabRotacion?.classList?.toggle?.('active', esRotacion);
     tabFrecuencias?.setAttribute?.('aria-selected', String(esFrecuencias));
     tabRotacion?.setAttribute?.('aria-selected', String(esRotacion));
     if (panelFrecuencias) panelFrecuencias.hidden = !esFrecuencias;
     if (panelRotacion) panelRotacion.hidden = !esRotacion;
+    tabGrupos?.classList?.toggle?.('active', esGrupos);
+    tabGrupos?.setAttribute?.('aria-selected', String(esGrupos));
+    if (panelGrupos) panelGrupos.hidden = !esGrupos;
 
   }
 
   tabFrecuencias?.addEventListener('click', () => cambiarVista('frecuencias'));
   tabRotacion?.addEventListener('click', () => cambiarVista('rotacion'));
+  tabGrupos?.addEventListener('click', () => cambiarVista('grupos'));
 
 
   function actualizarStatsFrecuencias() {

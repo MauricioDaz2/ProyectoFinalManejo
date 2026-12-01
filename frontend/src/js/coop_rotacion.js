@@ -111,7 +111,7 @@
         id: g.id,
         nombre: String(g.nombre || g.id).slice(0, 40),
         buses: g.buses.map(normalizarBus),
-        frecuencias: Array.isArray(g.frecuencias) ? g.frecuencias.filter(id => typeof id === 'string').slice(0, 2) : [],
+        frecuencias: Array.isArray(g.frecuencias) ? [...new Set(g.frecuencias.filter(id => typeof id === 'string'))] : [],
         fechas,
         asignaciones
       });
@@ -235,8 +235,13 @@
     };
   }
 
-  function planificarTurnos(grupo, frecuencias) {
+  function planificarTurnos(grupo, frecuencias, viajesActivos = []) {
     const disponibilidad = new Map();
+    const activos = new Map();
+    for (const viaje of viajesActivos) {
+      const desde = Date.parse(viaje.desde);
+      if (Number.isFinite(desde)) activos.set(viaje.ID_BUS, Math.min(desde, activos.get(viaje.ID_BUS) ?? Infinity));
+    }
     const plan = {};
     for (const fecha of grupo.fechas) {
       const orden = grupo.asignaciones[fecha];
@@ -247,13 +252,16 @@
         const tramo = horario(fecha, frecuencia);
         if (!tramo) continue;
         const prioridad = candidatos[indice];
-        const bus = [prioridad, ...candidatos].find(id => id && candidatos.includes(id) && (disponibilidad.get(id) ?? 0) <= tramo.salida);
+        const bus = [prioridad, ...candidatos].find(id => id && candidatos.includes(id) &&
+          (disponibilidad.get(id) ?? 0) <= tramo.salida && (activos.get(id) ?? Infinity) >= tramo.salida);
         if (!bus) continue;
         turnos[frecuencia.ID_FRE] = bus;
         disponibilidad.set(bus, tramo.llegada);
         candidatos[candidatos.indexOf(bus)] = null;
       }
-      const reservas = candidatos.filter(Boolean).sort((a, b) => (disponibilidad.get(b) ?? 0) - (disponibilidad.get(a) ?? 0));
+      const finDelDia = Date.parse(`${sumarDias(fecha, 1)}T00:00:00-05:00`);
+      const espera = id => (activos.get(id) ?? Infinity) < finDelDia ? Number.MAX_VALUE : disponibilidad.get(id) ?? 0;
+      const reservas = candidatos.filter(Boolean).sort((a, b) => espera(b) - espera(a));
       plan[fecha] = { turnos, reservas };
     }
     return plan;
@@ -295,6 +303,7 @@
     }) : estadoInicial);
     let flota = new Map();
     let frecuencias = [];
+    let viajesActivos = [];
     let solicitud = 0;
 
     const el = (id) => doc.getElementById(id);
@@ -308,9 +317,11 @@
     const inputFecha = el('rotacionFecha');
     const formGrupo = el('rotacionFormGrupo');
     const selectGrupo = el('rotacionSelectGrupo');
+    const grupoVisible = usarCatalogo ? el('rotacionGrupoVisible') : null;
+    const sinGrupo = usarCatalogo ? el('rotacionSinGrupo') : null;
     const inputNombre = el('rotacionNombreGrupo');
     const inputsBus = [0, 1, 2, 3].map((i) => el(`rotacionBus${i + 1}`));
-    const inputsFrecuencia = usarCatalogo ? [el('rotacionFrecuencia1'), el('rotacionFrecuencia2')] : [];
+    const frecuenciasGrupo = usarCatalogo ? el('rotacionFrecuenciasGrupo') : null;
     const controles = ['rotacionBtnFecha', 'rotacionBtnGrupo', 'rotacionBtnGenerar', 'rotacionBtnGuardar'].map(el);
     let editandoId = null;
 
@@ -324,11 +335,8 @@
     function render() {
       const grupo = grupoActivo(estado);
       const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
-      const ordenFrecuencias = [...frecuencias].sort((a, b) => {
-        const prioridad = f => grupo.frecuencias?.includes(f.ID_FRE) ? grupo.frecuencias.indexOf(f.ID_FRE) : 2;
-        return prioridad(a) - prioridad(b);
-      });
-      const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias) : null;
+      const ordenFrecuencias = (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
+      const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias, viajesActivos) : null;
       if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
       const filasCatalogo = ordenFrecuencias.map(f => ({
@@ -365,12 +373,40 @@
       if (selectGrupo) {
         selectGrupo.innerHTML = estado.grupos.map((g) => `<option value="${escapar(g.id)}"${g.id === grupo.id ? ' selected' : ''}>${escapar(g.nombre)}</option>`).join('');
       }
+      if (grupoVisible) grupoVisible.innerHTML = selectGrupo.innerHTML;
+      if (sinGrupo) {
+        const vinculadas = new Set(estado.grupos.flatMap(g => g.frecuencias || []));
+        sinGrupo.innerHTML = frecuencias.filter(f => !vinculadas.has(f.ID_FRE)).map(f => `<tr>
+          <td>${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)}</td>
+          <td>${escapar(f.HORA_SAL_FRE || '—')}</td><td>${escapar(f.HORA_LLE_FRE || '—')}</td>
+          <td><select class="filter-select" data-vincular-frecuencia="${escapar(f.ID_FRE)}" aria-label="Grupo para ${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)}">
+          <option value="">Selecciona un grupo</option>${estado.grupos.map(g => `<option value="${escapar(g.id)}">${escapar(g.nombre)}</option>`).join('')}
+          </select></td></tr>`).join('') || '<tr><td colspan="4">No hay frecuencias activas sin grupo.</td></tr>';
+      }
     }
 
     function guardarCambio() {
       const resultado = guardar(almacen, cooperativaId, estado);
       if (!resultado.ok) mostrar(resultado);
     }
+
+    grupoVisible?.addEventListener('change', () => {
+      estado.grupoActivo = grupoVisible.value;
+      if (!formGrupo.hidden) abrirFormGrupo(grupoActivo(estado));
+      render();
+      guardarCambio();
+    });
+
+    sinGrupo?.addEventListener('change', event => {
+      const id = event.target.dataset?.vincularFrecuencia;
+      const grupo = estado.grupos.find(g => g.id === event.target.value);
+      if (!grupo || !frecuencias.some(f => f.ID_FRE === id) || estado.grupos.some(g => g.frecuencias?.includes(id))) return;
+      grupo.frecuencias = [...(grupo.frecuencias || []), id];
+      estado.grupoActivo = grupo.id;
+      render();
+      guardarCambio();
+      global.App.aviso?.('Frecuencia vinculada a ' + grupo.nombre + '.', 'success');
+    });
 
     el('rotacionAgregarBus')?.addEventListener('click', () => {
       const grupo = grupoActivo(estado);
@@ -405,11 +441,11 @@
           .map(bus => `<option value="${escapar(bus.ID_BUS)}">${escapar(bus.NUM_BUS)} · ${escapar(bus.PLA_BUS)}</option>`).join('');
         input.value = grupo?.buses[i] || '';
       });
-      inputsFrecuencia.forEach((input, i) => {
-        input.innerHTML = '<option value="">Selecciona una frecuencia</option>' + frecuencias.map(f =>
-          `<option value="${escapar(f.ID_FRE)}">${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)} · ${escapar(f.HORA_SAL_FRE || '')}</option>`).join('');
-        input.value = grupo?.frecuencias?.[i] || '';
-      });
+      if (frecuenciasGrupo) {
+        const otras = new Set(estado.grupos.filter(g => g.id !== grupo?.id).flatMap(g => g.frecuencias || []));
+        frecuenciasGrupo.innerHTML = frecuencias.filter(f => !otras.has(f.ID_FRE)).map(f =>
+          `<option value="${escapar(f.ID_FRE)}"${grupo?.frecuencias?.includes(f.ID_FRE) ? ' selected' : ''}>${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)} · ${escapar(f.HORA_SAL_FRE || '')}</option>`).join('');
+      }
       if (formGrupo) formGrupo.hidden = false;
       if (formFecha) formFecha.hidden = true;
     }
@@ -441,11 +477,7 @@
 
     formGrupo?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const rutas = inputsFrecuencia.map(input => input.value).filter(Boolean);
-      if (usarCatalogo && (!rutas.length || new Set(rutas).size !== rutas.length)) {
-        mostrar({ ok: false, mensaje: 'Selecciona una o dos frecuencias distintas.' });
-        return;
-      }
+      const rutas = [...(frecuenciasGrupo?.selectedOptions || [])].map(opcion => opcion.value);
       const r = guardarGrupo(estado, { id: editandoId, nombre: inputNombre?.value, buses: inputsBus.map((i) => i?.value) });
       mostrar(r);
       if (r.ok) {
@@ -476,6 +508,7 @@
         const [catalogo, datos] = await Promise.all([global.App.api('/coop/frecuencias'), global.App.api('/coop/grupos-programacion')]);
         if (version !== solicitud) return;
         frecuencias = (catalogo.frecuencias || []).filter(f => String(f.EST_RES) === '1');
+        viajesActivos = datos.enCurso || [];
         flota = new Map((datos.flota || []).map(bus => [bus.ID_BUS, bus]));
         for (const grupo of estado.grupos) {
           const identificadores = grupo.buses.map(id => {
@@ -489,7 +522,6 @@
           } else grupo.buses = identificadores;
           if (!grupo.buses.length) grupo.buses = [...flota.keys()].slice(0, 4);
           grupo.frecuencias = (grupo.frecuencias || []).filter(id => frecuencias.some(f => f.ID_FRE === id));
-          if (!grupo.frecuencias.length) grupo.frecuencias = frecuencias.slice(0, 2).map(f => f.ID_FRE);
         }
         for (const boton of controles) if (boton) boton.disabled = false;
         render();
@@ -504,6 +536,7 @@
     if (usarCatalogo) {
       for (const boton of controles) if (boton) boton.disabled = true;
       el('tabRotacion')?.addEventListener('click', actualizarCatalogo);
+      el('tabGrupos')?.addEventListener('click', actualizarCatalogo);
       global.addEventListener('coop:frecuencias-updated', actualizarCatalogo);
       await actualizarCatalogo();
     } else render();

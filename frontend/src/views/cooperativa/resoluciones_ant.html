@@ -55,6 +55,7 @@
           <button class="tab" type="button" role="tab" id="tabRotacion" data-vista="rotacion" aria-selected="false" aria-controls="panelRotacion">
             Hoja de ruta y frecuencias
           </button>
+          <button class="tab" type="button" role="tab" id="tabGrupos" aria-selected="false" aria-controls="panelGrupos">Grupos</button>
         </div>
 
         <section id="panelFrecuencias" class="tab-panel" role="tabpanel" aria-labelledby="tabFrecuencias">
@@ -100,11 +101,21 @@
         </section>
 
         <section id="panelRotacion" class="tab-panel" role="tabpanel" aria-labelledby="tabRotacion" hidden>
+          <section class="panel rotacion-panel">
+            <h3>Frecuencias sin grupo</h3>
+            <div class="table-wrap"><table class="data-table">
+              <thead><tr><th>Origen y destino</th><th>Salida</th><th>Llegada estimada</th><th>Vincular a un grupo</th></tr></thead>
+              <tbody id="rotacionSinGrupo"></tbody>
+            </table></div>
+          </section>
+        </section>
+        <section id="panelGrupos" class="tab-panel" role="tabpanel" aria-labelledby="tabGrupos" hidden>
           <section class="panel rotacion-panel" id="rotacionApp">
             <div class="panel-toolbar">
               <div>
                 <h3 class="rotacion-titulo">Hoja de ruta y frecuencias · <span id="rotacionGrupoNombre">Grupo 1</span></h3>
-                <p class="muted">Rotación diaria de 4 buses entre dos salidas y dos paradas. Cada bus aparece una sola vez por fecha.</p>
+                <label for="rotacionGrupoVisible">Hoja del grupo</label>
+                <select id="rotacionGrupoVisible" class="filter-select"></select>
               </div>
             </div>
             <div class="table-wrap rotacion-wrap">
@@ -150,8 +161,7 @@
               <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><select id="rotacionBus2" required></select></div>
               <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><select id="rotacionBus3"></select></div>
               <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><select id="rotacionBus4"></select></div>
-              <label class="rotacion-campo">Primera salida<select id="rotacionFrecuencia1" required></select></label>
-              <label class="rotacion-campo">Segunda salida<select id="rotacionFrecuencia2"></select></label>
+              <label class="rotacion-campo">Frecuencias del grupo<select id="rotacionFrecuenciasGrupo" multiple size="5"></select></label>
               <div class="rotacion-form-acciones">
                 <button class="btn btn-secondary btn-sm" type="button" id="rotacionNuevoGrupo">+ Nuevo grupo</button>
                 <button class="btn btn-primary btn-sm" type="submit">Guardar grupo</button>

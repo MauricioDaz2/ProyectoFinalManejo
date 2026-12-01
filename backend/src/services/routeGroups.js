@@ -20,7 +20,7 @@ const groupId=id=>{
 async function list(user){
     trips.canAssign(user);
     const db=await conectarBD();
-    const {recordsets:[groups,buses,frequencies,flota]}=await query(db,user).query(`
+    const {recordsets:[groups,buses,frequencies,flota,enCurso]}=await query(db,user).query(`
         SELECT ID_GRU,TIPO,NOMBRE,ID_FRE_PER FROM dbo.GRUPOS_PROGRAMACION WHERE ID_COP=@empresa ORDER BY NOMBRE;
         SELECT b.ID_BUS id,g.ID_GRU FROM dbo.GRUPO_BUSES b JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=b.ID_GRU
         WHERE g.ID_COP=@empresa ORDER BY b.ORDEN;
@@ -31,8 +31,14 @@ async function list(user){
         LEFT JOIN dbo.GRUPO_BUSES g ON g.ID_BUS=b.ID_BUS
         WHERE b.ID_COP_PER=@empresa AND UPPER(b.EST_BUS) IN ('ACTIVO','1')
             AND EXISTS (SELECT 1 FROM dbo.ASIENTOS_BUS a WHERE a.ID_BUS_PER=b.ID_BUS)
-        ORDER BY b.NUM_BUS;`);
-    return {flota,grupos:groups.map(g=>({...g,miembros:(g.TIPO==='BUS'?buses:frequencies).filter(m=>m.ID_GRU===g.ID_GRU).map(m=>m.id)}))};
+        ORDER BY b.NUM_BUS;
+        SELECT b.ID_BUS, COALESCE(h.SALIDA_PLAN_UTC,h.INICIO_UTC,
+            DATEADD(hour,5,CONVERT(datetime2,h.FEC_PRO_HOJ))) AS desde
+        FROM dbo.HOJAS_RUTAS h
+        JOIN dbo.BUSES b ON b.ID_BUS=${cc.effectiveBus()}
+        WHERE b.ID_COP_PER=@empresa AND UPPER(LTRIM(RTRIM(h.EST_VIA_HOJ)))='EN CURSO'
+            AND h.FIN_UTC IS NULL;`);
+    return {flota,enCurso,grupos:groups.map(g=>({...g,miembros:(g.TIPO==='BUS'?buses:frequencies).filter(m=>m.ID_GRU===g.ID_GRU).map(m=>m.id)}))};
 }
 
 async function edit(user,body){
