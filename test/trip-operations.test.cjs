@@ -136,9 +136,13 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   }
  });
  await t.test('venta a bordo usa la plantilla del bus operativo y el reporte descuenta combustible',async()=>{
+  state.sheets.H0001.EST_VIA_HOJ='PROGRAMADO';
   const inactive=await call('/operacion/venta?hoja=H0001','CON01');
   assert.equal(inactive.status,200);
-  assert.equal((await inactive.json()).disponible,false);
+  const vistaPrevia=await inactive.json();
+  assert.equal(vistaPrevia.disponible,false);
+  assert.deepEqual(vistaPrevia.plantilla,layout);
+  assert.equal(vistaPrevia.asientos[0].ID_ASI,'A0002');
   assert.equal((await call('/operacion/venta?hoja=H0002','CON01')).status,404);
   assert.equal((await call('/operacion/hojas/H0001/venta-tiempo','CON01',{accion:'iniciar',asiento:'A0002'})).status,403);
   state.sheets.H0001.EST_VIA_HOJ='EN CURSO';

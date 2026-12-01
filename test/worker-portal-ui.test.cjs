@@ -43,7 +43,8 @@ test('chofer y controlador consultan venta y finanzas con un solo prefijo de API
   assert.match(ui.get('workSaleReason').textContent,/viaje está en curso/);
   assert.equal(ui.get('workSaleFields').disabled,true);
   assert.match(ui.get('workTotal').value,/7[,.]25/);
-  if(role==='R006')assert.match(ui.get('workSaleTrip').textContent,/Unidad 44 \(PRUEBA\)/);
+  assert.match(ui.get('workSaleTrip').textContent,/Unidad 44 \(PRUEBA\)/);
+  assert.equal(ui.get('workSaleSubmit').disabled,true);
   ui.all.find(n=>n.dataset.section==='finanzas').events.click();await tick();
   assert.ok(ui.calls.some(call=>call.url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas'));
   assert.match(ui.get('workFinanceTotals').textContent,/Vendidos: 1/);

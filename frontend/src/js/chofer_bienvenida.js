@@ -22,7 +22,7 @@
   if(!navigator.onLine)throw new Error('Sin conexión. Las operaciones requieren verificación del servidor.');
   const response=await fetch(api+path,{method:body?'POST':'GET',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
   if(response.status===401){location.replace('../public/index.html?login=1');throw new Error('La sesión ha caducado.');}
-  const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'No se pudo completar la operación.');return data;
+  const data=await response.json();if(!response.ok||!data.success)throw Object.assign(new Error(data.message||'No se pudo completar la operación.'),{status:response.status});return data;
  }
  function show(name) {
   panelActual=name;
@@ -51,6 +51,7 @@
   const price=(!custom.disabled && custom.value) || quote?.asientos.find(a=>a.ID_ASI===seat)?.precio || quote?.precio;
   const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(price)*100);
   $('workChange').textContent=!$('workCash').value||!quote?.disponible?'':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
+  $('workSaleSubmit').disabled=!quote?.disponible||!seat||!$('workSaleDestination').value||!$('workCash').value||!Number.isFinite(difference)||difference<0||sendingSale;
  }
  function renderSaleSeats({asientos,plantilla}){
   const map=$('workSaleSeats');
@@ -59,7 +60,7 @@
    for (const floor of new Set(asientos.map(item => item.PIS_ASI))) {
     const seats = asientos.filter(item => item.PIS_ASI === floor).map((item, i) => ({
      ...item, ETIQUETA: String(floor) + String(i + 1).padStart(2, '0'),
-     ESTADO_ASIENTO: item.libre ? 'LIBRE' : 'OCUPADO'
+     ESTADO_ASIENTO: item.ESTADO_ASIENTO || (item.libre ? 'LIBRE' : 'OCUPADO')
     }));
     const plan = element('div');
     plan.className = 'work-seat-scroll';
@@ -161,7 +162,7 @@
   if(!mismoViaje){
    $('workCash').value='';
    $('workTimedCash').value='';
-   if(role==='R006')$('workSaleTrip').textContent='';
+   $('workSaleTrip').textContent='';
   }
   saleForm().disabled=true;quote=null;seat=null;
   $('workCustomFare').value='';
@@ -179,9 +180,9 @@
     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
    }));
    if(quote.destinos.some(p=>String(p.ORDEN)===destinoPrevio))$('workSaleDestination').value=destinoPrevio;
+   const h=quote.viaje;
+   $('workSaleTrip').textContent=h?`${h.origen} → ${h.destino} · Unidad ${h.bus}${h.placa?' ('+h.placa+')':''}${h.salida?' · '+date(h.salida):''}`:'';
    if(role==='R006'){
-    const h=quote.viaje;
-    $('workSaleTrip').textContent=h?`${h.origen} → ${h.destino} · Unidad ${h.bus}${h.placa?' ('+h.placa+')':''}${h.salida?' · '+date(h.salida):''}`:'';
     $('workTimedFields').hidden=!timedMode();
     $('workSale').hidden=timedMode();
     $('workTimedDestination').replaceChildren(...quote.destinos.map(p=>{
@@ -204,16 +205,21 @@
   e.preventDefault();
   if(sendingSale||!quote?.disponible)return;
   if(!seat){$('workSaleReason').textContent='Selecciona un asiento libre.';return;}
+  if($('workSaleSubmit').disabled)return;
   const path=`/operacion/hojas/${quote.id}/venta`;
   const custom=$('workCustomFare');
   const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:$('workCash').value,
    ...(!custom.disabled && custom.value ? {precio:custom.value} : {})});
-  sendingSale=true;saleForm().disabled=true;
+  sendingSale=true;saleForm().disabled=true;$('workTrip').disabled=true;
   try{
    const sale=await request(path,body);tokens.delete(key);$('workCash').value='';
    await loadSale();$('workSaleReason').textContent=`Boleto ${sale.boleto} confirmado. Vuelto: ${usd(sale.vuelto)}.`;
-  }catch(e){saleForm().disabled=false;$('workSaleReason').textContent=e.message;}
-  finally{sendingSale=false;}
+  }catch(e){
+   if(e.status===409)await loadSale();
+   else saleForm().disabled=false;
+   $('workSaleReason').textContent=e.message;
+  }
+  finally{sendingSale=false;$('workTrip').disabled=false;showChange();}
  }
  async function loadFinance(){
   const version=++financeSequence;
@@ -363,7 +369,6 @@
   const markup=await template.text();
   if(markup.includes('Code injected by live-server'))throw new Error('Live Server modificó la plantilla del portal. Abre frontend/src/index.html para acceder mediante Express.');
   $('workRoot').innerHTML=markup;
-  if(role==='R006')$('workDriverSeatPreview').append($('workSaleSeats'));
   for(const id of ['workRole','workUser','workCompany','workGreeting','workDate','workStatus','workTrip','workHistory']){
    if(!document.getElementById(id))throw new Error(`La plantilla portal_operativo.html está incompleta: falta ${id}. Recarga desde el servidor Express.`);
   }
@@ -373,7 +378,7 @@
   document.querySelectorAll('[data-controller]').forEach(n=>{n.hidden=role!=='R004';});document.querySelectorAll('[data-driver]').forEach(n=>{n.hidden=role!=='R006';});document.querySelectorAll('[data-section]').forEach(n=>n.addEventListener('click',()=>show(n.dataset.section)));document.querySelectorAll('[data-action]').forEach(n=>n.addEventListener('click',()=>perform(n.dataset.action)));
   $('workMenu').addEventListener('click',()=>{const expanded=$('workMenu').getAttribute('aria-expanded')!=='true';$('workMenu').setAttribute('aria-expanded',String(expanded));$('workNav').classList.toggle('is-expanded',expanded);});
   $('workChecklist').addEventListener('click',()=>{$('tripPreparation').scrollIntoView({block:'center',behavior:'smooth'});$('tripPreparation').focus();});$('workReport').addEventListener('click',()=>{show('operaciones');$('workNoteText').focus();});
-  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();refrescarPanelOperativo();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);$('workSaleMode').addEventListener('change',loadSale);loaded=true;await identity();await refresh();
+  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();refrescarPanelOperativo();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workSaleDestination').addEventListener('change',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);$('workSaleMode').addEventListener('change',loadSale);loaded=true;await identity();await refresh();
  }
  window.addEventListener('offline',()=>{synced=false;if(loaded){connection();if(detail)render(detail);status('Sin conexión. Datos desactualizados: consulta únicamente. No se confirmarán ventas ni validaciones.');}stopCamera();});window.addEventListener('online',()=>{if(loaded)refresh();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else if(loaded)refresh();});window.addEventListener('pagehide',stopCamera);window.addEventListener('transport:logout',()=>{disposed=true;readSequence++;stopCamera();if(loaded)clear();pending.clear();});
  const timer=setInterval(()=>{if(loaded&&!document.hidden&&!busy&&navigator.onLine)refresh();},30000);

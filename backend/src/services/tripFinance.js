@@ -2,6 +2,7 @@ const { randomInt } = require('node:crypto');
 const { sql, conectarBD } = require('../config/db');
 const trip = require('./tripOperations');
 const cc = require('./frequencyControl');
+const fare = require('./passengerFare');
 const { fail, norm } = require('./tripRules');
 
 const categories = ['COMBUSTIBLE', 'ALIMENTACION', 'PEAJE', 'HOSPEDAJE', 'OTROS'];
@@ -35,15 +36,23 @@ async function quote(db, h) {
     const { recordset: [schema] } = await new sql.Request(db).query(`
         SELECT COL_LENGTH('dbo.BUSES','PLANTILLA_JSON') AS plantilla,
                COL_LENGTH('dbo.ASIENTOS_BUS','FIL_ASI') AS coordenadas;`);
-    const coordinates = schema.coordenadas ? 'A.FIL_ASI,A.COL_ASI' : 'NULL AS FIL_ASI,NULL AS COL_ASI';
+    const coordinates = schema.coordenadas ? 'A.FIL_ASI,A.COL_ASI,A.UBI_ASI' : 'NULL AS FIL_ASI,NULL AS COL_ASI,NULL AS UBI_ASI';
     const result = await request(db, h.ID_HOJ).query(`
         SELECT F.TAR_BAS_FRE, ${schema.plantilla ? 'B.PLANTILLA_JSON' : 'NULL AS PLANTILLA_JSON'}
         FROM dbo.HOJAS_RUTAS H JOIN dbo.FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
         JOIN dbo.BUSES B ON B.ID_BUS=${cc.effectiveBus()} WHERE H.ID_HOJ=@hoja;
         SELECT A.ID_ASI,A.PIS_ASI,A.ID_TIP_PER,A.REC_PERS_ASI,${coordinates},S.NOM_TIP,S.PRE_TIP,
-               CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.BOLETOS T WHERE T.ID_HOJ_PER=@hoja AND T.ID_ASI_PER=A.ID_ASI AND ${cc.activeTicket}) THEN 0 ELSE 1 END) AS libre
+               CONVERT(bit, CASE WHEN ocupacion.ESTADO_ASIENTO IS NULL THEN 1 ELSE 0 END) AS libre,
+               COALESCE(ocupacion.ESTADO_ASIENTO,'LIBRE') AS ESTADO_ASIENTO
         FROM dbo.HOJAS_RUTAS H JOIN dbo.ASIENTOS_BUS A ON A.ID_BUS_PER=${cc.effectiveBus()}
         LEFT JOIN dbo.TIPOS_ASIENTOS S ON S.ID_TIP=A.ID_TIP_PER
+        OUTER APPLY (
+            SELECT TOP (1) CASE WHEN UPPER(LTRIM(RTRIM(T.EST_BOL))) IN ('RESERVADO','PENDIENTE')
+                THEN 'RESERVADO' ELSE 'OCUPADO' END AS ESTADO_ASIENTO
+            FROM dbo.BOLETOS T WHERE T.ID_HOJ_PER=@hoja AND T.ID_ASI_PER=A.ID_ASI
+              AND ${cc.activeTicket.replaceAll('EST_BOL','T.EST_BOL')}
+            ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(T.EST_BOL))) IN ('RESERVADO','PENDIENTE') THEN 1 ELSE 0 END
+        ) ocupacion
         WHERE H.ID_HOJ=@hoja ORDER BY A.PIS_ASI,FIL_ASI,COL_ASI,A.ID_ASI;`);
     const { TAR_BAS_FRE: price, PLANTILLA_JSON: raw } = result.recordsets[0][0];
     let plantilla = null;
@@ -55,17 +64,25 @@ async function quote(db, h) {
     }
     const available = Boolean(origin?.COMERCIAL && origin.NOMBRE.length <= 20 && destinations.length && price > 0);
     return { id: h.ID_HOJ, origen: origin?.NOMBRE, destinos: destinations, precio: price, disponible: available,
+        motivo: available ? null : !origin?.COMERCIAL ? 'La parada actual no admite ventas.'
+            : !destinations.length ? 'No hay destinos comerciales después de la parada actual.'
+            : 'La frecuencia necesita una tarifa base válida.',
         viaje: { bus: h.NUM_BUS, placa: h.PLA_BUS, origen: h.CIU_ORI_FRE, destino: h.CIU_DES_FRE, salida: h.SALIDA_PLAN_UTC },
-        conParadas: route.length > 2, plantilla, asientos: result.recordsets[1].map(seat => ({ ...seat, precio: (Number(price) || 0) + Number(seat.REC_PERS_ASI || 0) })) };
+        conParadas: route.length > 2, plantilla, asientos: result.recordsets[1].map(seat => ({
+            ...seat, precio: price > 0 ? fare.quote(price, ['TIP02','TIP03'].includes(seat.ID_TIP_PER)
+                ? seat.ID_TIP_PER : 'TIP01', undefined, undefined, seat.REC_PERS_ASI).total : null
+        })) };
 }
 
 async function current(user, id) {
     const db = await conectarBD();
     const h = id ? await trip.sheet(db, user, id)
         : (await trip.sheets(db, user)).find(hoja => norm(hoja.EST_VIA_HOJ) === 'EN CURSO');
-    if (h && user.rolId === 'R006' && ['PROGRAMADO','PROGRAMADA'].includes(norm(h.EST_VIA_HOJ))) {
+    if (h && ['PROGRAMADO','PROGRAMADA'].includes(norm(h.EST_VIA_HOJ))) {
         const map = await quote(db, h);
-        return { ...map, disponible: false, motivo: 'Inicia el viaje para habilitar la venta. Puedes consultar el mapa de asientos.' };
+        return { ...map, disponible: false, motivo: user.rolId === 'R006'
+            ? 'Inicia el viaje para habilitar la venta. Puedes consultar el mapa de asientos.'
+            : 'El chofer debe iniciar el viaje para habilitar la venta. Puedes consultar el mapa de asientos.' };
     }
     if (!h || norm(h.EST_VIA_HOJ) !== 'EN CURSO') {
         return { id: h?.ID_HOJ ?? null, disponible: false, destinos: [], asientos: [], precio: null,
@@ -185,7 +202,7 @@ async function sell(user, id, body) {
         }
 
         const q = await quote(db, h);
-        if (!q.disponible) throw fail(409, 'La parada actual o la tarifa no permite vender.');
+        if (!q.disponible) throw fail(409, q.motivo);
         const destination = q.destinos.find(p => p.ORDEN === body.destino);
         if (!destination) throw fail(400, 'Selecciona un destino posterior autorizado.');
         const selected = q.asientos.find(a => a.ID_ASI === body.asiento && a.libre);
