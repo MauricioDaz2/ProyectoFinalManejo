@@ -4,6 +4,11 @@ const enabled = () => false;
 const today = "CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time')";
 const allowedSheet = `EXISTS (SELECT 1 FROM dbo.fn_CC_HojaVigente(H.ID_HOJ,${today}))`;
 const effectiveBus = () => 'COALESCE(H.ID_BUS_REE,H.ID_BUS_PER)';
+const reservableWeb = `UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADO','PROGRAMADA')
+    AND UPPER(ISNULL(B.EST_BUS, 'ACTIVO')) <> 'INACTIVO'
+    AND ISNULL(F.EST_RES, '1') <> '0'
+    AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
+    AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)`;
 const activeTicket = "UPPER(LTRIM(RTRIM(ISNULL(EST_BOL,'')))) NOT IN ('CANCELADO','CANCELADA','ANULADO','ANULADA','INVALIDO','INVALIDA','VENCIDO','VENCIDA','RECHAZADO','RECHAZADA')";
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const sqlErrors = {
@@ -58,4 +63,4 @@ async function checkSchedule(db, id, start, last) {
 async function scheduled() {}
 async function sale() {}
 
-module.exports = { enabled, today, allowedSheet, effectiveBus, activeTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };
+module.exports = { enabled, today, allowedSheet, effectiveBus, reservableWeb, activeTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };

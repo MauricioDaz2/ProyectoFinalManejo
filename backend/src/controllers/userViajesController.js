@@ -33,13 +33,9 @@ const listarRutas = async (req, res) => {
             INNER JOIN HOJAS_RUTAS H ON H.ID_FRE_PER = F.ID_FRE
             INNER JOIN BUSES B ON B.ID_BUS = ${cc.effectiveBus()}
             INNER JOIN COOPERATIVAS C ON C.ID_COP = F.ID_COP_PER
-            WHERE UPPER(ISNULL(H.EST_VIA_HOJ, 'PROGRAMADO')) NOT IN ('CANCELADA', 'CANCELADO')
+            WHERE ${cc.reservableWeb}
               AND C.EST_COP = '1' AND B.ID_COP_PER = C.ID_COP
               AND (@cooperativa IS NULL OR C.ID_COP = @cooperativa)
-              AND UPPER(ISNULL(B.EST_BUS, 'ACTIVO')) <> 'INACTIVO'
-              AND ISNULL(F.EST_RES, '1') <> '0'
-              AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
-              AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)
             ORDER BY F.CIU_ORI_FRE, F.CIU_DES_FRE
         `);
 
@@ -111,11 +107,7 @@ const buscarViajes = async (req, res) => {
                   AND (@cooperativa IS NULL OR C.ID_COP = @cooperativa)
                   AND F.CIU_DES_FRE = @destino
                   AND H.FEC_PRO_HOJ = @fecha
-                  AND UPPER(ISNULL(H.EST_VIA_HOJ, 'PROGRAMADO')) NOT IN ('CANCELADA', 'CANCELADO')
-                  AND UPPER(ISNULL(B.EST_BUS, 'ACTIVO')) <> 'INACTIVO'
-                  AND ISNULL(F.EST_RES, '1') <> '0'
-                  AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
-                  AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)
+                  AND ${cc.reservableWeb}
                 ORDER BY ${columnas.salidaPlan ? 'H.SALIDA_PLAN_UTC,' : ''} ${columnas.horaTarifa ? 'F.HORA_SAL_FRE,' : ''} F.FEC_HOR_INI_FRE, H.ID_HOJ
             `);
 

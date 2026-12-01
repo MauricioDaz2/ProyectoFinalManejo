@@ -113,6 +113,7 @@ const obtenerAsientos = async (req, res) => {
                             BO.FEC_COM_BOL DESC
                     ) O
                     WHERE H.ID_HOJ = @idHoja
+                      AND ${cc.reservableWeb}
                       AND EXISTS (
                           SELECT 1 FROM FRECUENCIAS F2
                           JOIN COOPERATIVAS C ON C.ID_COP = F2.ID_COP_PER
@@ -169,6 +170,7 @@ const obtenerAsientos = async (req, res) => {
                             BO.FEC_COM_BOL DESC
                     ) O
                     WHERE H.ID_HOJ = @idHoja
+                      AND ${cc.reservableWeb}
                       AND EXISTS (
                           SELECT 1 FROM FRECUENCIAS F
                           JOIN COOPERATIVAS C ON C.ID_COP = F.ID_COP_PER
@@ -180,7 +182,7 @@ const obtenerAsientos = async (req, res) => {
         }
 
         if (resultado.recordset.length === 0) {
-            return res.status(404).json({ success: false, message: 'No se encontró la hoja de ruta o no tiene asientos.' });
+            return res.status(404).json({ success: false, message: 'La salida ya no admite reservas en línea o no tiene asientos. Selecciona otra salida en el catálogo.' });
         }
 
 
@@ -554,11 +556,11 @@ const reservarAsiento = async (req, res) => {
             JOIN dbo.FRECUENCIAS F ON F.ID_COP_PER=C.ID_COP
             JOIN dbo.HOJAS_RUTAS H ON H.ID_FRE_PER=F.ID_FRE
             JOIN dbo.BUSES B ON B.ID_BUS=${cc.effectiveBus()} AND B.ID_COP_PER=C.ID_COP
-            WHERE H.ID_HOJ=@sheet AND C.EST_COP='1' AND UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADO','PROGRAMADA')
+            WHERE H.ID_HOJ=@sheet AND C.EST_COP='1' AND ${cc.reservableWeb}
         `);
         if (!company.recordset.length) {
             await transaccion.rollback();
-            return res.status(409).json({ success: false, message: 'El viaje no está disponible para nuevas reservas. La cooperativa puede estar suspendida o inactiva.' });
+            return res.status(409).json({ success: false, message: 'Esta salida ya no admite reservas en línea. Vuelve al catálogo y selecciona otra salida programada.' });
         }
 
         const active = await transaccion.request().input('owner', sql.VarChar(10), cedulaTitular)
