@@ -117,7 +117,8 @@
       });
     }
     const activo = grupos.some((g) => g.id === dato.grupoActivo) ? dato.grupoActivo : grupos[0].id;
-    return { version: VERSION, grupoActivo: activo, grupos };
+    const general = dato.general && sanearEstado({ version: VERSION, grupos: [{ ...dato.general, id: 'general' }] })?.grupos[0];
+    return { version: VERSION, grupoActivo: activo, grupos, general };
   }
 
   function grupoActivo(estado) {
@@ -169,16 +170,7 @@
     if (id) {
       const grupo = estado.grupos.find((g) => g.id === id);
       if (!grupo) return { ok: false, mensaje: 'El grupo ya no existe.' };
-      if (limpios.length !== grupo.buses.length) {
-        for (const [fecha, columna] of Object.entries(grupo.asignaciones)) {
-          const nueva = columna.filter(indice => indice < limpios.length);
-          for (let indice = 0; indice < limpios.length; indice++) {
-            if (!nueva.includes(indice)) nueva.push(indice);
-          }
-          grupo.asignaciones[fecha] = nueva;
-        }
-      }
-      grupo.buses = limpios;
+      actualizarBuses(grupo, limpios);
       grupo.nombre = nombreLimpio || grupo.nombre;
       estado.grupoActivo = grupo.id;
       return { ok: true, mensaje: `${grupo.nombre} actualizado.` };
@@ -193,6 +185,19 @@
     estado.grupos.push(nuevo);
     estado.grupoActivo = nuevo.id;
     return { ok: true, mensaje: `${nuevo.nombre} creado. Agrega fechas y pulsa «Generar Bus».` };
+  }
+
+  function actualizarBuses(hoja, buses) {
+    if (buses.length !== hoja.buses.length) {
+      for (const [fecha, columna] of Object.entries(hoja.asignaciones)) {
+        const nueva = columna.filter(indice => indice < buses.length);
+        for (let indice = 0; indice < buses.length; indice++) {
+          if (!nueva.includes(indice)) nueva.push(indice);
+        }
+        hoja.asignaciones[fecha] = nueva;
+      }
+    }
+    hoja.buses = buses;
   }
 
   function claveAlmacen(cooperativaId) {
@@ -301,11 +306,16 @@
       version: VERSION, grupoActivo: 'G1',
       grupos: [{ id: 'G1', nombre: 'Grupo 1', buses: [], fechas: [], asignaciones: {} }]
     }) : estadoInicial);
+    if (usarCatalogo) estado.general ||= { id: 'general', buses: [], fechas: [], asignaciones: {} };
     let flota = new Map();
     let frecuencias = [];
     let vinculadasEnBD = new Set();
     let viajesActivos = [];
     let vistaIndividual = false;
+    const hojaActual = () => usarCatalogo && !vistaIndividual ? estado.general : grupoActivo(estado);
+    const busesAgrupados = () => new Set(estado.grupos.flatMap(g => g.buses));
+    const flotaDeLaVista = () => vistaIndividual ? [...flota.values()]
+      : [...flota.values()].filter(bus => !busesAgrupados().has(bus.ID_BUS) && !bus.ID_GRU);
     let solicitud = 0;
 
     const el = (id) => doc.getElementById(id);
@@ -315,6 +325,13 @@
     const unidadDisponible = usarCatalogo ? el('rotacionUnidadDisponible') : null;
     const aviso = el('rotacionAviso');
     const nombreGrupo = el('rotacionGrupoNombre');
+    const tituloUnidades = el('rotacionTituloUnidades');
+    const botonGrupo = el('rotacionBtnGrupo');
+    const agregarBus = el('rotacionAgregarBus');
+    const camposGrupo = el('rotacionCamposGrupo');
+    const selectorGrupoEdicion = el('rotacionSelectorGrupo');
+    const camposFrecuencias = el('rotacionCamposFrecuencias');
+    const nuevoGrupo = el('rotacionNuevoGrupo');
     const formFecha = el('rotacionFormFecha');
     const inputFecha = el('rotacionFecha');
     const formGrupo = el('rotacionFormGrupo');
@@ -344,11 +361,16 @@
     }
 
     function render() {
-      const grupo = grupoActivo(estado);
+      const grupo = hojaActual();
       const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
       const ordenFrecuencias = frecuenciasDeLaVista(grupo);
       const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias, viajesActivos) : null;
-      if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
+      if (nombreGrupo) nombreGrupo.textContent = (!usarCatalogo || vistaIndividual) && grupo.nombre ? ' · ' + grupo.nombre : '';
+      if (usarCatalogo) {
+        if (tituloUnidades) tituloUnidades.textContent = vistaIndividual ? 'Unidades del grupo' : 'Unidades de la hoja general';
+        if (botonGrupo) botonGrupo.textContent = vistaIndividual ? 'Grupo' : 'Editar unidades';
+        if (agregarBus) agregarBus.textContent = vistaIndividual ? 'Añadir al grupo' : 'Añadir a la hoja';
+      }
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
       const filasCatalogo = ordenFrecuencias.map(f => ({
         id: f.ID_FRE, frecuencia: f,
@@ -362,7 +384,7 @@
             : esColumnaCompleta(col, grupo.buses.length) ? grupo.buses[col[i]] : null;
           const numero = numeroBus(id);
           if (usarCatalogo && numero != null) {
-            const opciones = [...flota.values()].filter(bus => bus.ID_BUS === id || !grupo.buses.includes(bus.ID_BUS));
+            const opciones = flotaDeLaVista().filter(bus => bus.ID_BUS === id || !grupo.buses.includes(bus.ID_BUS));
             return `<td><select class="filter-select" data-reemplazar-bus="${escapar(id)}"
               aria-label="${escapar(fila.titulo + ' ' + formatoCorto(f) + ', reemplazar bus ' + numero)}">${opciones
                 .map(bus => `<option value="${escapar(bus.ID_BUS)}"${bus.ID_BUS === id ? ' selected' : ''}>${escapar(bus.NUM_BUS)}</option>`).join('')}</select></td>`;
@@ -379,7 +401,7 @@
       tabla.innerHTML = `<thead><tr><th scope="col">Origen - Destino / Hora</th>${cabecera}</tr></thead><tbody>${avisoVacio}${filas}</tbody>`;
       unidades.innerHTML = grupo.buses.map((b, i) => `<li>Bus número ${i + 1}: <strong>${escapar(numeroBus(b) ?? 'No disponible')}</strong></li>`).join('');
       if (agregarUnidad && unidadDisponible) {
-        const restantes = [...flota.values()].filter(bus => !grupo.buses.includes(bus.ID_BUS));
+        const restantes = flotaDeLaVista().filter(bus => !grupo.buses.includes(bus.ID_BUS));
         agregarUnidad.hidden = grupo.buses.length >= 4 || restantes.length === 0;
         unidadDisponible.innerHTML = restantes.map(bus => `<option value="${escapar(bus.ID_BUS)}">${escapar(bus.NUM_BUS)} · ${escapar(bus.PLA_BUS || '')}</option>`).join('');
       }
@@ -401,10 +423,16 @@
       guardarCambio();
     });
 
-    el('rotacionAgregarBus')?.addEventListener('click', () => {
-      const grupo = grupoActivo(estado);
+    agregarBus?.addEventListener('click', () => {
+      const grupo = hojaActual();
       const id = unidadDisponible?.value;
-      if (!flota.has(id) || grupo.buses.includes(id) || grupo.buses.length >= 4) return;
+      if (!flotaDeLaVista().some(bus => bus.ID_BUS === id) || grupo.buses.includes(id) || grupo.buses.length >= 4) return;
+      if (usarCatalogo && !vistaIndividual) {
+        actualizarBuses(grupo, [...grupo.buses, id]);
+        render();
+        guardarCambio();
+        return;
+      }
       const resultado = guardarGrupo(estado, { id: grupo.id, nombre: grupo.nombre, buses: [...grupo.buses, id] });
       mostrar(resultado);
       if (resultado.ok) {
@@ -416,21 +444,25 @@
     tabla?.addEventListener('change', event => {
       const selector = event.target;
       const anterior = selector.dataset?.reemplazarBus;
-      const grupo = grupoActivo(estado);
+      const grupo = hojaActual();
       const indice = grupo.buses.indexOf(anterior);
-      if (indice < 0 || !flota.has(selector.value) || grupo.buses.includes(selector.value)) return;
+      if (indice < 0 || !flotaDeLaVista().some(bus => bus.ID_BUS === selector.value) || grupo.buses.includes(selector.value)) return;
       grupo.buses[indice] = selector.value;
       render();
-      mostrar({ ok: true, mensaje: 'Bus sustituido en las fechas de este grupo.' });
+      mostrar({ ok: true, mensaje: 'Bus sustituido en las fechas de esta hoja.' });
       guardarCambio();
     });
 
     function abrirFormGrupo(grupo) {
       editandoId = grupo ? grupo.id : null;
+      const editarGeneral = usarCatalogo && !vistaIndividual;
+      for (const campo of [camposGrupo, selectorGrupoEdicion, camposFrecuencias, nuevoGrupo]) {
+        if (campo) campo.hidden = editarGeneral;
+      }
       if (inputNombre) inputNombre.value = grupo ? grupo.nombre : `Grupo ${estado.grupos.length + 1}`;
       inputsBus.forEach((input, i) => {
         if (!input) return;
-        if (usarCatalogo) input.innerHTML = '<option value="">Selecciona un bus</option>' + [...flota.values()]
+        if (usarCatalogo) input.innerHTML = '<option value="">Selecciona un bus</option>' + flotaDeLaVista()
           .map(bus => `<option value="${escapar(bus.ID_BUS)}">${escapar(bus.NUM_BUS)} · ${escapar(bus.PLA_BUS)}</option>`).join('');
         input.value = grupo?.buses[i] || '';
       });
@@ -444,7 +476,7 @@
     }
 
     el('rotacionBtnFecha')?.addEventListener('click', () => {
-      if (inputFecha) inputFecha.value = sugerirFecha(grupoActivo(estado), hoyLocal());
+      if (inputFecha) inputFecha.value = sugerirFecha(hojaActual(), hoyLocal());
       if (formFecha) formFecha.hidden = false;
       if (formGrupo) formGrupo.hidden = true;
       inputFecha?.focus?.();
@@ -452,14 +484,14 @@
 
     formFecha?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const r = agregarFecha(grupoActivo(estado), inputFecha.value);
+      const r = agregarFecha(hojaActual(), inputFecha.value);
       mostrar(r);
       if (r.ok) { formFecha.hidden = true; render(); if (usarCatalogo) guardarCambio(); }
     });
 
     el('rotacionCancelarFecha')?.addEventListener('click', () => { if (formFecha) formFecha.hidden = true; });
 
-    el('rotacionBtnGrupo')?.addEventListener('click', () => abrirFormGrupo(grupoActivo(estado)));
+    botonGrupo?.addEventListener('click', () => abrirFormGrupo(hojaActual()));
     el('rotacionNuevoGrupo')?.addEventListener('click', () => abrirFormGrupo(null));
 
     selectGrupo?.addEventListener('change', () => {
@@ -470,6 +502,19 @@
 
     formGrupo?.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (usarCatalogo && !vistaIndividual) {
+        const buses = inputsBus.map(input => input.value).filter(Boolean);
+        if (new Set(buses).size !== buses.length || buses.some(id => !flotaDeLaVista().some(bus => bus.ID_BUS === id))) {
+          mostrar({ ok: false, mensaje: 'Selecciona unidades disponibles y distintas.' });
+          return;
+        }
+        actualizarBuses(estado.general, buses);
+        formGrupo.hidden = true;
+        mostrar({ ok: true, mensaje: 'Unidades de la hoja general actualizadas.' });
+        render();
+        guardarCambio();
+        return;
+      }
       const rutas = [...(frecuenciasGrupo?.selectedOptions || [])].map(opcion => opcion.value);
       const r = guardarGrupo(estado, { id: editandoId, nombre: inputNombre?.value, buses: inputsBus.map((i) => i?.value) });
       mostrar(r);
@@ -484,13 +529,13 @@
     el('rotacionCancelarGrupo')?.addEventListener('click', () => { if (formGrupo) formGrupo.hidden = true; });
 
     el('rotacionBtnGenerar')?.addEventListener('click', () => {
-      if (usarCatalogo && !frecuenciasDeLaVista(grupoActivo(estado)).length) {
+      if (usarCatalogo && !frecuenciasDeLaVista(hojaActual()).length) {
         mostrar({ ok: false, mensaje: vistaIndividual
           ? 'Vincula una frecuencia activa al grupo para generar la rotación.'
           : 'No hay frecuencias activas sin grupo para generar la rotación.' });
         return;
       }
-      const r = generar(grupoActivo(estado));
+      const r = generar(hojaActual());
       mostrar(r);
       if (r.ok) { render(); if (usarCatalogo) guardarCambio(); }
     });
@@ -518,9 +563,16 @@
             grupo.buses = [...new Set(identificadores.filter(Boolean))];
             grupo.asignaciones = {};
           } else grupo.buses = identificadores;
-          if (!grupo.buses.length) grupo.buses = [...flota.keys()].slice(0, 4);
           grupo.frecuencias = (grupo.frecuencias || []).filter(id => frecuencias.some(f => f.ID_FRE === id));
         }
+        const reservados = busesAgrupados();
+        const disponibles = [...flota.values()].filter(bus => !bus.ID_GRU && !reservados.has(bus.ID_BUS));
+        const elegibles = new Set(disponibles.map(bus => bus.ID_BUS));
+        const anteriores = estado.general.buses;
+        const conservados = anteriores.filter(id => elegibles.has(id));
+        if (conservados.length !== anteriores.length) estado.general.asignaciones = {};
+        estado.general.buses = conservados.length || estado.general.fechas.length
+          ? conservados : disponibles.slice(0, 4).map(bus => bus.ID_BUS);
         for (const boton of controles) if (boton) boton.disabled = false;
         render();
         if (!frecuencias.length || flota.size < 2) {
@@ -535,6 +587,9 @@
       for (const boton of controles) if (boton) boton.disabled = true;
       const abrirVista = individual => {
         vistaIndividual = individual;
+        formFecha.hidden = true;
+        formGrupo.hidden = true;
+        if (aviso) aviso.hidden = true;
         el(individual ? 'panelGrupos' : 'panelRotacion')?.append(raiz);
         if (filtroGrupo) filtroGrupo.hidden = !individual;
         render();

@@ -104,7 +104,7 @@
           <section class="panel rotacion-panel" id="rotacionApp">
             <div class="panel-toolbar">
               <div>
-                <h3 class="rotacion-titulo">Hoja de ruta y frecuencias · <span id="rotacionGrupoNombre">Grupo 1</span></h3>
+                <h3 class="rotacion-titulo">Hoja de ruta y frecuencias<span id="rotacionGrupoNombre"></span></h3>
                 <div id="rotacionFiltroGrupo" hidden>
                   <label for="rotacionGrupoVisible">Hoja del grupo</label>
                   <select id="rotacionGrupoVisible" class="filter-select"></select>
@@ -116,7 +116,7 @@
             </div>
 
             <div class="rotacion-unidades">
-              <h4>Unidades del grupo</h4>
+              <h4 id="rotacionTituloUnidades">Unidades de la hoja general</h4>
               <ul id="rotacionUnidades"></ul>
               <div id="rotacionAgregarUnidad" hidden>
                 <label for="rotacionUnidadDisponible">Bus disponible de la cooperativa</label>
@@ -142,11 +142,11 @@
             </form>
 
             <form id="rotacionFormGrupo" class="rotacion-form rotacion-form-grupo" hidden>
-              <div class="rotacion-campo">
+              <div class="rotacion-campo" id="rotacionSelectorGrupo">
                 <label for="rotacionSelectGrupo">Grupo activo</label>
                 <select id="rotacionSelectGrupo"></select>
               </div>
-              <div class="rotacion-campo">
+              <div class="rotacion-campo" id="rotacionCamposGrupo">
                 <label for="rotacionNombreGrupo">Nombre</label>
                 <input type="text" id="rotacionNombreGrupo" maxlength="40">
               </div>
@@ -154,7 +154,7 @@
               <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><select id="rotacionBus2" required></select></div>
               <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><select id="rotacionBus3"></select></div>
               <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><select id="rotacionBus4"></select></div>
-              <label class="rotacion-campo">Frecuencias del grupo<select id="rotacionFrecuenciasGrupo" multiple size="5"></select></label>
+              <label class="rotacion-campo" id="rotacionCamposFrecuencias">Frecuencias del grupo<select id="rotacionFrecuenciasGrupo" multiple size="5"></select></label>
               <div class="rotacion-form-acciones">
                 <button class="btn btn-secondary btn-sm" type="button" id="rotacionNuevoGrupo">+ Nuevo grupo</button>
                 <button class="btn btn-primary btn-sm" type="submit">Guardar grupo</button>
