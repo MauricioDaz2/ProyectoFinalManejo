@@ -483,29 +483,20 @@
   const templateSelect = document.getElementById('busPlantillaGuardada');
   const templateEdit = document.getElementById('busPlantillaEdicion');
   const templateName = document.getElementById('busPlantillaNombre');
-  const crewFields = {ID_CHO_1:'R006',ID_CHO_2:'R006',ID_CON_DEF:'R004'};
-  let catalog = [], crewReady = false;
+  let catalog = [];
   function option(value,label) {
     const node = document.createElement('option');
     node.value=value;node.textContent=label;return node;
   }
-  async function loadTemplates(bus=null) {
+  async function loadTemplates() {
     if (!templateSelect) return;
-    crewReady=false;
     try {
-      const {plantillas,personal}=await App.api('/coop/plantillas-bus');
+      const {plantillas}=await App.api('/coop/plantillas-bus');
       catalog=plantillas;
       for(const [select,title] of [[templateSelect,'Usar modelo base'],[templateEdit,'Nueva plantilla']]){
         select.replaceChildren(option('',title),...catalog.map(row=>option(row.ID_PLA,row.NOM_PLA)));
       }
       templateName.value='';
-      for(const [field,role] of Object.entries(crewFields)){
-        const select=document.getElementById(field);
-        select.replaceChildren(option('','Sin asignar'),...personal.filter(u=>u.ID_ROL_PER===role).map(u=>option(u.ID_USU,[u.NOM_USU,u.APE_USU].join(' '))));
-        if(bus?.[field]&&!personal.some(u=>u.ID_USU===bus[field]))select.append(option(bus[field],'Asignaci?n anterior'));
-        select.value=bus?.[field]||'';
-      }
-      crewReady=true;
     }catch(error){App.aviso(error.message,'error');}
   }
   templateSelect?.addEventListener('change',()=>{
@@ -589,7 +580,7 @@
     actualizarPisos();
     avisoAsientos.classList.remove('hidden');
     tituloModalBus.textContent = `Editar unidad N° ${bus.NUM_BUS}`;
-    if(templateSelect){templateSelect.disabled=true;loadTemplates(bus);}
+    if(templateSelect){templateSelect.disabled=true;loadTemplates();}
     subtituloModalBus.textContent = `Placa ${bus.PLA_BUS} · Año ${bus.ANIO_BUS}`;
     App.abrirModal('modalBus');
   }
@@ -678,10 +669,6 @@
         ID_COP_PER: cooperativa
       };
 
-      if(crewReady)for(const field of Object.keys(crewFields)){
-        const value=document.getElementById(field).value;
-        if(!busEnEdicion||value!==(busEnEdicion[field]||''))cuerpo[field]=value||null;
-      }
       if (!busEnEdicion) {
         const saved=catalog.find(row=>String(row.ID_PLA)===templateSelect?.value);
         if(saved&&saved.NUM_PIS!==pisos)throw new Error('Selecciona una plantilla compatible con el n?mero de pisos.');
