@@ -1,10 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const tick=()=>new Promise(setImmediate);
-function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=false,company='CP001',published,templateText,missingNode}={}) {
+function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=false,activeSale=false,company='CP001',published,templateText,missingNode}={}) {
  const nodes=new Map(),all=[],listeners={},calls=[],template=fs.readFileSync('frontend/src/components/portal_operativo.html','utf8');
  class Node {
   constructor(){this.children=[];this.events={};this.dataset={};this.textContent='';this.value='';this.hidden=false;this.disabled=false;this.attributes={};this.classes=new Set();this.classList={remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};}
   append(...n){this.children.push(...n);}replaceChildren(...n){this.children=n;}setAttribute(k,v){this.attributes[k]=v;}getAttribute(k){return this.attributes[k];}removeAttribute(k){delete this.attributes[k];}addEventListener(k,fn){this.events[k]=fn;}focus(){this.focused=true;}scrollIntoView(){}
+  querySelectorAll(){return this.children.flatMap(child=>child.children);}
  }
  for(const tag of template.matchAll(/<\w+\b[^>]*>/g)){
   const n=new Node();for(const [,key,value]of tag[0].matchAll(/\b(id|data-[\w-]+)="([^"]*)"/g)){if(key==='id')nodes.set(value,n);else n.dataset[key.slice(5)]=value;}
@@ -16,6 +17,7 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
  const window={API_BASE_URL:'http://localhost:3000/api',confirm:()=>true,isSecureContext:true,TransportSession:{panelFor:r=>'panel-'+r},addEventListener:(key,fn)=>{(listeners[key]??=[]).push(fn);}};
  const navigator={onLine:true,mediaDevices:{}},location={replace:url=>{location.redirect=url;}};
  const trip={id:'H0001',estado:'PROGRAMADO',origen:'Ambato',destino:'Quito',bus:'01',placa:'ABC123',chofer:'Chofer API',controlador:'Controlador API',parada:0,movimiento:'DETENIDO',salida:'2099-12-01T12:00:00Z'};
+ if(activeSale)trip.estado='EN CURSO';
  const detail={viaje:trip,operacionDisponible:!missing,recorrido:[{ORDEN:0,NOMBRE:'Ambato',COMERCIAL:true},{ORDEN:1,NOMBRE:'Quito',COMERCIAL:true}],preparacion:[{label:'Bus activo',ok:true}],pasajeros:role==='R004'?[{id:'B0001',titular:'Titular API',asiento:'A0001',origen:'Ambato',destino:'Quito',estado:'Pendiente de abordar',estadoBoleto:'PAGADO'}]:[],ocupacion:{capacidad:1,comprometidos:1,disponibles:0,aBordo:0},asientos:[{ID_ASI:'A0001',estado:'Comprometido'}],eventos:[],venta:{disponible:false,motivo:'Falta tarifa del recorrido.'}};
  const fetch=async(url,options={})=>{
   calls.push({url:String(url),...options});if(String(url).endsWith('portal_operativo.html'))return {ok:true,text:async()=>templateText??template};
@@ -24,7 +26,9 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
   else if(url.endsWith('/jornada'))data={viajes:empty?[]:[trip],historial:[],dependencias:missing?['010 pendiente']:[]};
   else if(url==='http://localhost:3000/api/operacion/venta?hoja=H0001')data={id:trip.id,
    viaje:{...trip,bus:'44',placa:'PRUEBA'},destinos:[],asientos:[],precio:7.25,disponible:false,
-   motivo:'La venta se habilita cuando este viaje está en curso.'};
+   motivo:'La venta se habilita cuando este viaje está en curso.',
+   ...(activeSale?{disponible:true,destinos:[{ORDEN:1,NOMBRE:'Quito'}],asientos:[{ID_ASI:'A0001',PIS_ASI:1,libre:true}]}:{})};
+  else if(url.endsWith('/H0001/venta'))data={boleto:'B0001',vuelto:3.25};
   else if(url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas')data={vendidos:1,abordados:0,ingresos:5,gastos:0,saldo:5,registros:[]};
   else if(url.endsWith('/eventos')){const body=JSON.parse(options.body);if(body.tipo==='INICIO'){trip.estado='EN CURSO';trip.movimiento=body.mantenerEnOrigen?'DETENIDO':'TRANSITO';}if(body.tipo==='CONTINUAR')trip.movimiento='TRANSITO';if(body.tipo==='LLEGADA'){trip.movimiento='DETENIDO';trip.parada++;}if(body.tipo==='FIN')trip.estado='FINALIZADO';data={message:'Operación confirmada.'};}
   else if(url.endsWith('/H0001'))data=detail;else throw Error('URL inesperada '+url);
@@ -56,10 +60,30 @@ test('chofer carga identidad publicada y opera su viaje sin controles de control
  const start=ui.all.find(n=>n.dataset.action==='INICIO');assert.equal(start.disabled,false);await start.events.click();await tick();const sent=ui.calls.find(c=>c.method==='POST');assert.equal(JSON.parse(sent.body).tipo,'INICIO');assert.match(JSON.parse(sent.body).evento,/^[0-9a-f-]{36}$/);assert.equal(start.disabled,true);
  ui.navigator.onLine=false;ui.listeners.offline[0]();await ui.get('workRefresh').events.click();assert.match(ui.get('workStatus').textContent,/Sin conexión/);assert.equal(ui.get('workTripDetails').hidden,false);
 });
-test('controlador valida por cámara y por código manual usando el mismo endpoint',async()=>{
- const ui=setup('R004');await tick();assert.equal(ui.get('workPassengers').children.length,1);assert.ok(ui.all.filter(n=>Object.hasOwn(n.dataset,'driver')).every(n=>n.hidden));
- await ui.get('workCamera').events.click();await ui.decode('QR-REGISTRADO');await tick();assert.equal(ui.cameraStops(),1);assert.equal(JSON.parse(ui.calls.find(c=>c.method==='POST').body).codigo,'QR-REGISTRADO');
- ui.get('workCode').value='B0001';ui.get('workValidate').events.submit({preventDefault(){}});await tick();assert.equal(JSON.parse(ui.calls.filter(c=>c.method==='POST').at(-1).body).codigo,'B0001');
+test('ambos roles validan por cámara y por código manual usando el mismo endpoint',async()=>{
+ for(const role of ['R004','R006']){
+  const ui=setup(role);await tick();
+  ui.all.find(n=>n.dataset.section==='validar').events.click();
+  await ui.get('workCamera').events.click();await ui.decode('QR-REGISTRADO');await tick();assert.equal(ui.cameraStops(),1);assert.equal(JSON.parse(ui.calls.find(c=>c.method==='POST').body).codigo,'QR-REGISTRADO');
+  ui.get('workCode').value='B0001';ui.get('workValidate').events.submit({preventDefault(){}});await tick();assert.equal(JSON.parse(ui.calls.filter(c=>c.method==='POST').at(-1).body).codigo,'B0001');
+ }
+});
+test('la venta con coma decimal conserva asiento y efectivo al actualizar el viaje',async()=>{
+ for(const role of ['R004','R006']){
+  const ui=setup(role,{activeSale:true});await tick();
+  ui.all.find(n=>n.dataset.section==='venta').events.click();await tick();
+  ui.get('workSaleSeats').querySelectorAll()[0].events.click();
+  ui.get('workSaleDestination').value='1';
+  ui.get('workCash').value='10,50';ui.get('workCash').events.input();
+  await ui.get('workRefresh').events.click();await tick();
+  assert.equal(ui.get('workSaleFields').disabled,false);
+  assert.equal(ui.get('workCash').value,'10,50');
+  assert.equal(ui.get('workSaleSubmit').disabled,false);
+  await ui.get('workSale').events.submit({preventDefault(){}});
+  const sale=ui.calls.find(c=>c.method==='POST'&&c.url.endsWith('/H0001/venta'));
+  assert.equal(JSON.parse(sale.body).efectivo,'10.50');
+  assert.equal(JSON.parse(sale.body).asiento,'A0001');
+ }
 });
 test('cámara denegada muestra alternativa manual y ausencia de migración deshabilita inicio',async()=>{
  const ui=setup('R004',{cameraFailure:true});await tick();await ui.get('workCamera').events.click();assert.match(ui.get('workCameraStatus').textContent,/permiso|manualmente/);assert.equal(ui.get('workCamera').disabled,false);
@@ -67,7 +91,8 @@ test('cámara denegada muestra alternativa manual y ausencia de migración desha
  const empty=setup('R006',{empty:true});await tick();assert.equal(empty.get('workEmpty').hidden,false);assert.equal(empty.get('workTripDetails').hidden,true);
 });
 test('una cuenta de otro rol se redirige sin consultar viajes privados',async()=>{
- const ui=setup('R006',{actualRole:'R005'});await tick();assert.equal(ui.location.redirect,'panel-R005');assert.ok(!ui.calls.some(c=>c.url.includes('/operacion/')));
+ const ui=setup('R006',{actualRole:'R004'});await tick();assert.equal(ui.location.redirect,'panel-R004');assert.ok(!ui.calls.some(c=>/\/operacion\/|portal_operativo\.html/.test(c.url)));
+ const controller=setup('R004');await tick();assert.equal(controller.get('workTitle').textContent,'Jornada del controlador');assert.equal(controller.get('workPassengers').children.length,1);assert.ok(controller.all.filter(n=>Object.hasOwn(n.dataset,'driver')).every(n=>n.hidden));
 });
 test('agenda, menú Más y acciones contextuales siguen el estado del viaje',async()=>{
  const ui=setup('R006');await tick();
@@ -104,6 +129,6 @@ test('estados de navegacion y recursos mantienen contraste, foco y ajuste respon
 });
 
 test('plantilla alterada por Live Server o incompleta informa su causa antes de usar textContent',async()=>{
- const injected=setup('R006',{templateText:'<header><!-- Code injected by live-server --></header>'});await tick();assert.match(injected.get('workStatus').textContent,/Live Server modific/);assert.ok(!injected.calls.some(c=>c.url.endsWith('/auth/me')));
+ const injected=setup('R006',{templateText:'<header><!-- Code injected by live-server --></header>'});await tick();assert.match(injected.get('workStatus').textContent,/Live Server modific/);assert.ok(!injected.calls.some(c=>c.url.includes('/operacion/')));
  const incomplete=setup('R006',{missingNode:'workGreeting'});await tick();assert.match(incomplete.get('workStatus').textContent,/incompleta: falta workGreeting/);assert.doesNotMatch(incomplete.get('workStatus').textContent,/Cannot set/);
 });

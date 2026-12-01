@@ -27,7 +27,7 @@
  function show(name) {
   panelActual=name;
   document.querySelectorAll('[data-panel]').forEach(n=>{n.hidden=n.dataset.panel!==name;});document.querySelectorAll('[data-section]').forEach(n=>{if(n.dataset.section===name)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-  $('workTitle').textContent=({jornada:'Mi jornada',agenda:'Mi agenda',pasajeros:'Pasajeros',validar:'Validar boleto',venta:'Venta a bordo',finanzas:'Reporte financiero',ocupacion:'Ocupación',operaciones:'Mis operaciones',historial:'Historial'})[name];if(name!=='validar')stopCamera();
+  $('workTitle').textContent=({jornada:role==='R004'?'Jornada del controlador':'Mi jornada',agenda:'Mi agenda',pasajeros:'Pasajeros',validar:'Validar boleto',venta:'Venta a bordo',finanzas:'Reporte financiero',ocupacion:'Ocupación',operaciones:'Mis operaciones',historial:'Historial'})[name];if(name!=='validar')stopCamera();
   refrescarPanelOperativo();
   $('workNav').classList.remove('is-expanded');$('workMenu').setAttribute('aria-expanded','false');
  }
@@ -41,6 +41,7 @@
  const expenseForm=()=>$('workExpenseFields');
  const usd=value=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(value);
  const tokens=new Map();
+ const cashAmount=()=> $('workCash').value.trim().replace(',','.');
  function payload(path,fields){
   const key=JSON.stringify([path,fields]);
   if(!tokens.has(key))tokens.set(key,crypto.randomUUID());
@@ -49,9 +50,11 @@
  function showChange(){
   const custom=$('workCustomFare');
   const price=(!custom.disabled && custom.value) || quote?.asientos.find(a=>a.ID_ASI===seat)?.precio || quote?.precio;
-  const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(price)*100);
-  $('workChange').textContent=!$('workCash').value||!quote?.disponible?'':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
-  $('workSaleSubmit').disabled=!quote?.disponible||!seat||!$('workSaleDestination').value||!$('workCash').value||!Number.isFinite(difference)||difference<0||sendingSale;
+  const cash=cashAmount();
+  const validCash=/^\d{1,8}(?:\.\d{1,2})?$/.test(cash);
+  const difference=Math.round(Number(cash)*100)-Math.round(Number(price)*100);
+  $('workChange').textContent=!cash||!seat||!quote?.disponible?'':!validCash?'Ingresa un importe con hasta dos decimales.':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
+  $('workSaleSubmit').disabled=!quote?.disponible||!seat||!$('workSaleDestination').value||!validCash||!Number.isFinite(difference)||difference<0||sendingSale;
  }
  function renderSaleSeats({asientos,plantilla}){
   const map=$('workSaleSeats');
@@ -113,7 +116,7 @@
     const button=element('button',label);
     button.type='button';button.disabled=!a.libre;button.dataset.free=String(a.libre);
     button.setAttribute('aria-label',`Asiento ${label}, ${a.libre?'libre':'ocupado'}`);
-    button.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-pressed',String(a.ID_ASI===seat));
     button.addEventListener('click',()=>{
      for(const item of map.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button));
      seat=a.ID_ASI;
@@ -156,22 +159,22 @@
   const version=++saleSequence;
   const requestedTrip=selected;
   const mismoViaje=quote?.id===selected;
-  const asientoPrevio=mismoViaje?seat:null;
-  const destinoPrevio=mismoViaje?$('workSaleDestination').value:'';
-  const destinoTiempoPrevio=mismoViaje?$('workTimedDestination').value:'';
   if(!mismoViaje){
+   saleForm().disabled=true;quote=null;seat=null;
    $('workCash').value='';
    $('workTimedCash').value='';
    $('workSaleTrip').textContent='';
+   $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   }
-  saleForm().disabled=true;quote=null;seat=null;
-  $('workCustomFare').value='';
-  $('workCustomFare').disabled=true;
-  $('workCustomFareLabel').hidden=true;
-  $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   try{
    const data=await request('/operacion/venta'+(requestedTrip?'?hoja='+encodeURIComponent(requestedTrip):''));
    if(version!==saleSequence||requestedTrip!==selected)return;
+   const asientoPrevio=seat;
+   const destinoPrevio=mismoViaje?$('workSaleDestination').value:'';
+   const destinoTiempoPrevio=mismoViaje?$('workTimedDestination').value:'';
+   $('workCustomFare').value='';
+   $('workCustomFare').disabled=true;
+   $('workCustomFareLabel').hidden=true;
    quote=data;
    const asientoActual=quote.asientos.find(a=>a.ID_ASI===asientoPrevio&&a.libre);
    seat=asientoActual?.ID_ASI||null;
@@ -192,14 +195,16 @@
    }
    const precio=asientoActual?.precio??quote.precio;
    $('workTotal').value=precio==null?'':usd(precio);
+   $('workSaleSeats').replaceChildren();
    renderSaleSeats(quote);
    const hasFreeSeat=quote.asientos.some(a=>a.libre);
    $('workSaleReason').textContent=!quote.disponible?(quote.motivo||'La parada actual o la tarifa no permite vender.'):
     !quote.asientos.length?'La unidad no tiene asientos registrados.':
-    hasFreeSeat?`Viaje ${quote.id}. Selecciona un asiento libre.`:'No hay asientos libres.';
+    asientoPrevio&&!seat?'El asiento seleccionado ya no está disponible. Elige otro.':
+    hasFreeSeat?`Viaje ${quote.id}. ${seat?'Ingresa el efectivo recibido.':'Selecciona un asiento libre.'}`:'No hay asientos libres.';
    saleForm().disabled=!quote.disponible||!hasFreeSeat;showChange();
    if(timedMode()&&!quote.conParadas)$('workSaleReason').textContent='El viaje seleccionado es directo. Usa la modalidad Viaje normal.';
-  }catch(e){if(version===saleSequence)$('workSaleReason').textContent=e.message;}
+  }catch(e){if(version===saleSequence){saleForm().disabled=true;$('workSaleReason').textContent=e.message;}}
  }
  async function submitSale(e){
   e.preventDefault();
@@ -208,9 +213,9 @@
   if($('workSaleSubmit').disabled)return;
   const path=`/operacion/hojas/${quote.id}/venta`;
   const custom=$('workCustomFare');
-  const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:$('workCash').value,
+  const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:cashAmount(),
    ...(!custom.disabled && custom.value ? {precio:custom.value} : {})});
-  sendingSale=true;saleForm().disabled=true;$('workTrip').disabled=true;
+  sendingSale=true;saleSequence++;saleForm().disabled=true;$('workTrip').disabled=true;
   try{
    const sale=await request(path,body);tokens.delete(key);$('workCash').value='';
    await loadSale();$('workSaleReason').textContent=`Boleto ${sale.boleto} confirmado. Vuelto: ${usd(sale.vuelto)}.`;
@@ -255,7 +260,7 @@
   $('workBoarded').textContent='No disponible';$('workOccupied').textContent='No disponible';
   $('workPassengerSummary').textContent='Selecciona un viaje para consultar sus pasajeros.';
   for(const id of ['workNoteSubmit','workValidateSubmit','workCamera'])$(id).disabled=true;
-  if(role==='R006')$('workValidationHint').textContent='Selecciona un viaje asignado.';
+  $('workValidationHint').textContent='Selecciona un viaje asignado.';
  }
  function renderOccupancy(data) {
   const container = $('workSeats');
@@ -286,7 +291,7 @@
   $('workCurrentStop').textContent=(h.movimiento==='TRANSITO'?'Última parada: ':'Parada actual: ')+(data.recorrido[h.parada]?.NOMBRE||'No registrada')+' · Inicio real: '+date(h.inicio)+(h.fin?' · Fin: '+date(h.fin):'');
   $('workActionHint').textContent=closed?'Recorrido cerrado. Consulta el historial de tus operaciones.':programmed?'Completa la preparación para iniciar.':h.movimiento==='TRANSITO'?'Registra la llegada únicamente al detenerte en la siguiente parada.':'El vehículo está registrado en parada. Continúa o finaliza según el recorrido.';
   const canBoard=data.operacionDisponible&&!closed&&(!started||h.movimiento==='DETENIDO')&&data.recorrido[h.parada]?.COMERCIAL&&synced&&navigator.onLine&&!busy;
-  if(role==='R006')$('workValidationHint').textContent=canBoard
+  $('workValidationHint').textContent=canBoard
    ? 'Puedes validar los boletos que salen desde esta parada.'
    : closed?'El viaje está cerrado.'
    : !synced||!navigator.onLine?'Actualiza el viaje para confirmar su estado.'
@@ -322,7 +327,7 @@
   if(busy)return;if(!navigator.onLine){status('Sin conexión. Los datos visibles pueden estar desactualizados.');return;}try{journal=await request('/operacion/jornada');$('workDependencies').hidden=!journal.dependencias.length;$('workDependencies').textContent=journal.dependencias.join(' ');
    const unidades=journal.unidadesAsignadas||[];
    $('workEmptyMessage').textContent=unidades.length
-    ? `Unidades asignadas: ${unidades.map(bus=>bus.numero).join(', ')}. Aún no tienes salidas activas publicadas a tu nombre. La cooperativa debe publicar una salida en la que figures como chofer.`
+    ? `Unidades asignadas: ${unidades.map(bus=>bus.numero).join(', ')}. Aún no tienes salidas activas publicadas a tu nombre. La cooperativa debe publicar una salida en la que figures como ${role==='R004'?'controlador':'chofer'}.`
     : 'No hay viajes asignados disponibles. Puedes consultar tu agenda o actualizar la información.';
    if(disposed)return;synced=true;connection();agenda();const all=[...journal.viajes,...journal.historial];if(!all.some(h=>h.id===selected))selected=journal.viajes[0]?.id||'';
    const placeholder=element('option',all.length?'Selecciona un viaje':'No tienes viajes asignados');placeholder.value='';$('workTrip').replaceChildren(placeholder,...all.map(h=>{const o=element('option',`${h.id} · ${h.origen} → ${h.destino} · ${h.estado}`);o.value=h.id;return o;}));$('workTrip').value=selected;$('workHistory').replaceChildren();
@@ -339,11 +344,31 @@
   catch(e){synced=false;connection();status(e.message+' Si hubo un corte de conexión, reintenta la misma acción para comprobar su resultado.');}
   finally{busy=false;$('workTrip').disabled=false;if(detail)render(detail);refrescarPanelOperativo();}
  }
- async function stopCamera(){if(!scanner)return;const current=scanner;scanner=null;try{await current.stop();await current.clear();}catch{}$('workCamera').disabled=false;$('workCameraStop').hidden=true;}
- async function camera(){if(!selected){status('Selecciona un viaje antes de escanear.');return;}
+ async function stopCamera(){if(!scanner)return;const current=scanner;scanner=null;try{await current.stop();await current.clear();}catch{}if(!scanner){$('workCamera').disabled=$('workValidateSubmit').disabled;$('workCameraStop').hidden=true;}}
+ async function camera(){if(!selected||detail?.viaje?.id!==selected||$('workValidateSubmit').disabled||scanner)return;
   if(!window.isSecureContext||!navigator.mediaDevices){$('workCameraStatus').textContent='La cámara requiere HTTPS o localhost y permiso del navegador. Puedes introducir el código manualmente.';return;}
   if(typeof Html5Qrcode==='undefined'){$('workCameraStatus').textContent='No se pudo cargar el escáner. Introduce el código manualmente.';return;}
-  $('workCamera').disabled=true;const current=new Html5Qrcode('reader');scanner=current;try{await current.start({facingMode:'environment'},{fps:10,qrbox:{width:220,height:220}},async text=>{if(scanner!==current)return;await stopCamera();$('workCode').value=text;await perform('ABORDAJE',{codigo:text});});if(scanner!==current){try{await current.stop();await current.clear();}catch{}return;}$('workCameraStop').hidden=false;$('workCameraStatus').textContent='Cámara activa. Enfoca el QR.';}catch{if(scanner===current){$('workCameraStatus').textContent='No se pudo activar la cámara. Revisa el permiso o introduce el código manualmente.';await stopCamera();}}
+  const trip=selected;
+  const feedback=$('workCameraStatus');
+  $('workCamera').disabled=true;
+  try{
+   const current=new Html5Qrcode('reader');
+   scanner=current;
+   await current.start({facingMode:'environment'},{fps:10,qrbox:{width:220,height:220}},async text=>{
+    if(scanner!==current)return;
+    await stopCamera();
+    if(disposed||selected!==trip||detail?.viaje.id!==trip||panelActual!=='validar'||$('workValidateSubmit').disabled)return;
+    $('workCode').value=text;
+    feedback.textContent='QR leído. También puedes validar el código manualmente.';
+    await perform('ABORDAJE',{codigo:text});
+   });
+   if(scanner!==current){try{await current.stop();await current.clear();}catch{}return;}
+   $('workCameraStop').hidden=false;feedback.textContent='Cámara activa. Enfoca el QR.';
+  }catch{
+   feedback.textContent='No se pudo activar la cámara. Revisa el permiso o introduce el código manualmente.';
+   await stopCamera();
+   $('workCamera').disabled=$('workValidateSubmit').disabled;
+  }
  }
  async function identity(){
   const style=document.documentElement.style;
@@ -363,7 +388,10 @@
   }catch{}
  }
  async function initialize(){
-  if(window.TransportSession?.ready && !await window.TransportSession.ready)return;
+  const session=window.TransportSession;
+  user=session?.ready?await session.ready:(await request('/auth/me')).usuario;
+  if(!user)return;
+  if(user.rolId!==role){location.replace(session?.panelFor(user.rolId)||'../public/index.html?login=1');return;}
   const template=await fetch(new URL('../components/portal_operativo.html',source),{cache:'no-store'});
   if(!template.ok)throw new Error('No se pudo cargar portal_operativo.html. Abre el proyecto desde Express.');
   const markup=await template.text();
@@ -372,8 +400,8 @@
   for(const id of ['workRole','workUser','workCompany','workGreeting','workDate','workStatus','workTrip','workHistory']){
    if(!document.getElementById(id))throw new Error(`La plantilla portal_operativo.html está incompleta: falta ${id}. Recarga desde el servidor Express.`);
   }
-  user=(await request('/auth/me')).usuario;if(user.rolId!==role){location.replace(window.TransportSession.panelFor(user.rolId)||'../public/index.html?login=1');return;}
   $('workRole').textContent=role==='R006'?'Portal del Chofer':'Portal del Controlador';$('workUser').textContent=user.nombre;$('workCompany').textContent=user.cooperativaNombre||'Cooperativa';$('workGreeting').textContent='Bienvenido, '+user.nombre;
+  if(role==='R004')$('workTitle').textContent='Jornada del controlador';
   $('workDate').textContent=new Date().toLocaleDateString('es-EC',{timeZone:'America/Guayaquil',weekday:'long',day:'numeric',month:'long'});
   document.querySelectorAll('[data-controller]').forEach(n=>{n.hidden=role!=='R004';});document.querySelectorAll('[data-driver]').forEach(n=>{n.hidden=role!=='R006';});document.querySelectorAll('[data-section]').forEach(n=>n.addEventListener('click',()=>show(n.dataset.section)));document.querySelectorAll('[data-action]').forEach(n=>n.addEventListener('click',()=>perform(n.dataset.action)));
   $('workMenu').addEventListener('click',()=>{const expanded=$('workMenu').getAttribute('aria-expanded')!=='true';$('workMenu').setAttribute('aria-expanded',String(expanded));$('workNav').classList.toggle('is-expanded',expanded);});
