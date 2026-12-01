@@ -133,6 +133,10 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   }
  });
  await t.test('venta a bordo usa la plantilla del bus operativo y el reporte descuenta combustible',async()=>{
+  const inactive=await call('/operacion/venta?hoja=H0001','CON01');
+  assert.equal(inactive.status,200);
+  assert.equal((await inactive.json()).disponible,false);
+  assert.equal((await call('/operacion/venta?hoja=H0002','CON01')).status,404);
   state.sheets.H0001.EST_VIA_HOJ='EN CURSO';
   state.sheets.H0001.PARADA_ACTUAL=0;
   state.sheets.H0001.ID_BUS_REE='BUS03';

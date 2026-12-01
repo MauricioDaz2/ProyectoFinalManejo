@@ -2,6 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id),role=document.body.dataset.workerRole,api=window.API_BASE_URL,source=document.currentScript.src;
  let user,journal,detail,busy=false,selected='',scanner,readSequence=0,loaded=false,synced=false,disposed=false;
+ let saleSequence=0,financeSequence=0,panelActual='jornada';
  const pending=new Map(),date=v=>v?new Date(v).toLocaleString('es-EC',{timeZone:'America/Guayaquil'}):'No registrado';
  const status=message=>{$('workStatus').textContent=message;};
  const element=(tag,text)=>{const e=document.createElement(tag);e.textContent=text??'';return e;};
@@ -10,7 +11,8 @@
  function cell(label,value){const td=element('td',value);td.setAttribute('data-label',label);return td;}
  function agenda(){
   $('workAgenda').replaceChildren();let day;
-  const scheduled=(journal.viajes||[]).filter(h=>['PROGRAMADO','PROGRAMADA'].includes(normalized(h.estado))),now=Date.now(),past=scheduled.filter(h=>h.salida&&new Date(h.salida)<now);
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const scheduled=(journal.viajes||[]).filter(h=>['PROGRAMADO','PROGRAMADA'].includes(normalized(h.estado))),now=Date.now(),past=scheduled.filter(h=>h.salida ? new Date(h.salida)<now : h.fecha && String(h.fecha).slice(0,10)<today);
   const trips=scheduled.filter(h=>!past.includes(h)).sort((a,b)=>new Date(a.salida||a.fecha)-new Date(b.salida||b.fecha));
   $('workAgendaNotice').textContent=past.length?`${past.length} salida(s) siguen programadas con una hora de salida ya pasada. Revísalas en Mi jornada.`:'';
   for(const h of trips){const next=h.salida?new Date(h.salida).toLocaleDateString('es-EC',{timeZone:'America/Guayaquil',weekday:'long',year:'numeric',month:'long',day:'numeric'}):h.fecha?String(h.fecha).slice(0,10):'Fecha pendiente';if(day!==next){day=next;const heading=element('h3',day);heading.className='agenda-day';$('workAgenda').append(heading);}const card=element('article');card.className='agenda-trip';card.append(element('h3',h.origen+' → '+h.destino),element('p','Salida: '+date(h.salida)),element('p','Llegada: '+date(h.llegada)),element('p','Unidad: '+(h.bus||'No registrada')),element('p',(role==='R006'?'Controlador: ':'Chofer: ')+(role==='R006'?h.controlador||'Sin asignar':h.chofer||'Sin asignar')),element('p',h.estado));const button=element('button','Consultar viaje');button.type='button';button.addEventListener('click',()=>{selected=h.id;$('workTrip').value=selected;show('jornada');loadTrip();});card.append(button);$('workAgenda').append(card);}
@@ -23,11 +25,15 @@
   const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'No se pudo completar la operación.');return data;
  }
  function show(name) {
+  panelActual=name;
   document.querySelectorAll('[data-panel]').forEach(n=>{n.hidden=n.dataset.panel!==name;});document.querySelectorAll('[data-section]').forEach(n=>{if(n.dataset.section===name)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
   $('workTitle').textContent=({jornada:'Mi jornada',agenda:'Mi agenda',pasajeros:'Pasajeros',validar:'Validar boleto',venta:'Venta a bordo',finanzas:'Reporte financiero',ocupacion:'Ocupación',operaciones:'Mis operaciones',historial:'Historial'})[name];if(name!=='validar')stopCamera();
-  if(name==='venta')loadSale();
-  if(name==='finanzas')loadFinance();
+  refrescarPanelOperativo();
   $('workNav').classList.remove('is-expanded');$('workMenu').setAttribute('aria-expanded','false');
+ }
+ function refrescarPanelOperativo(){
+  if(panelActual==='venta')loadSale();
+  if(panelActual==='finanzas')loadFinance();
  }
  let quote, seat, financeTrip, sendingSale=false, sendingExpense=false;
  const saleForm=()=>$('workSaleFields');
@@ -115,13 +121,16 @@
   }
  }
  async function loadSale(){
+  const version=++saleSequence;
   saleForm().disabled=true;quote=null;seat=null;
   $('workCustomFare').value='';
   $('workCustomFare').disabled=true;
   $('workCustomFareLabel').hidden=true;
   $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   try{
-   quote=await request('/operacion/venta');
+   const data=await request('/operacion/venta'+(selected?'?hoja='+encodeURIComponent(selected):''));
+   if(version!==saleSequence)return;
+   quote=data;
    const editable=role==='R006' && quote.conParadas && quote.disponible;
    $('workCustomFareLabel').hidden=!editable;
    $('workCustomFare').disabled=!editable;
@@ -132,11 +141,11 @@
    $('workTotal').value=quote.precio==null?'':usd(quote.precio);
    renderSaleSeats(quote);
    const hasFreeSeat=quote.asientos.some(a=>a.libre);
-   $('workSaleReason').textContent=!quote.disponible?'La parada actual o la tarifa no permite vender.':
+   $('workSaleReason').textContent=!quote.disponible?(quote.motivo||'La parada actual o la tarifa no permite vender.'):
     !quote.asientos.length?'La unidad no tiene asientos registrados.':
     hasFreeSeat?`Viaje ${quote.id}. Selecciona un asiento libre.`:'No hay asientos libres.';
    saleForm().disabled=!quote.disponible||!hasFreeSeat;showChange();
-  }catch(e){$('workSaleReason').textContent=e.message;}
+  }catch(e){if(version===saleSequence)$('workSaleReason').textContent=e.message;}
  }
  async function submitSale(e){
   e.preventDefault();
@@ -154,20 +163,22 @@
   finally{sendingSale=false;}
  }
  async function loadFinance(){
+  const version=++financeSequence;
   expenseForm().disabled=true;financeTrip=null;
   $('workFinanceStatus').textContent='Consultando viaje…';
   $('workFinanceTotals').textContent='';$('workExpenses').replaceChildren();
   try{
-   const trips=await request('/operacion/jornada');
+   const trips=journal||await request('/operacion/jornada');
    const current=trips.viajes.find(h=>normalized(h.estado)==='EN CURSO');
    const h=[...trips.viajes,...trips.historial].find(h=>h.id===selected)||current;
    if(!h)throw new Error('Selecciona un viaje para consultar su reporte.');
    const data=await request(`/operacion/hojas/${h.id}/finanzas`);
-   financeTrip=current?.id===h.id?h.id:null;$('workFinanceStatus').textContent=`Viaje ${h.id} · ${h.origen} → ${h.destino}`;
+   if(version!==financeSequence)return;
+   financeTrip=normalized(h.estado)==='EN CURSO'?h.id:null;$('workFinanceStatus').textContent=`Viaje ${h.id} · ${h.origen} → ${h.destino}`;
    $('workFinanceTotals').textContent=`Vendidos: ${data.vendidos} · Abordados: ${data.abordados} · Ingresos: ${usd(data.ingresos)} · Gastos: ${usd(data.gastos)} · Saldo: ${usd(data.saldo)}`;
    for(const g of data.registros)$('workExpenses').append(element('li',`${g.CATEGORIA} · ${usd(g.MONTO)}${g.DETALLE?' · '+g.DETALLE:''}`));
    expenseForm().disabled=!financeTrip;
-  }catch(e){$('workFinanceStatus').textContent=e.message;}
+  }catch(e){if(version===financeSequence)$('workFinanceStatus').textContent=e.message;}
  }
  async function submitExpense(e){
   e.preventDefault();if(!financeTrip||sendingExpense)return;
@@ -246,7 +257,7 @@
    if(disposed)return;synced=true;connection();agenda();const all=[...journal.viajes,...journal.historial];if(!all.some(h=>h.id===selected))selected=journal.viajes[0]?.id||'';
    const placeholder=element('option',all.length?'Selecciona un viaje':'No tienes viajes asignados');placeholder.value='';$('workTrip').replaceChildren(placeholder,...all.map(h=>{const o=element('option',`${h.id} · ${h.origen} → ${h.destino} · ${h.estado}`);o.value=h.id;return o;}));$('workTrip').value=selected;$('workHistory').replaceChildren();
    for(const h of journal.historial){const tr=element('tr'),scheduled=h.salida?date(h.salida):h.fecha?String(h.fecha).slice(0,10)+' · Hora no registrada':'Fecha no registrada';[scheduled+' · '+h.origen+' → '+h.destino,h.bus,date(h.inicio),date(h.fin),h.estado].forEach((text,i)=>tr.append(cell(['Fecha / ruta','Bus','Inicio','Finalización','Estado'][i],text)));const td=cell('Detalle'),b=element('button','Consultar');b.type='button';b.addEventListener('click',()=>{selected=h.id;$('workTrip').value=selected;show('operaciones');loadTrip();});td.append(b);tr.append(td);$('workHistory').append(tr);}
-   if(!journal.historial.length){const tr=element('tr'),td=element('td','No hay viajes anteriores registrados.');td.colSpan=6;tr.append(td);$('workHistory').append(tr);}await loadTrip();
+   if(!journal.historial.length){const tr=element('tr'),td=element('td','No hay viajes anteriores registrados.');td.colSpan=6;tr.append(td);$('workHistory').append(tr);}await loadTrip();refrescarPanelOperativo();
   }catch(e){synced=false;connection();status(e.message+' Los datos visibles pueden estar desactualizados.');}
  }
  async function perform(type,extra={}) {
@@ -297,7 +308,7 @@
   document.querySelectorAll('[data-controller]').forEach(n=>{n.hidden=role!=='R004';});document.querySelectorAll('[data-driver]').forEach(n=>{n.hidden=role!=='R006';});document.querySelectorAll('[data-section]').forEach(n=>n.addEventListener('click',()=>show(n.dataset.section)));document.querySelectorAll('[data-action]').forEach(n=>n.addEventListener('click',()=>perform(n.dataset.action)));
   $('workMenu').addEventListener('click',()=>{const expanded=$('workMenu').getAttribute('aria-expanded')!=='true';$('workMenu').setAttribute('aria-expanded',String(expanded));$('workNav').classList.toggle('is-expanded',expanded);});
   $('workChecklist').addEventListener('click',()=>{$('tripPreparation').scrollIntoView({block:'center',behavior:'smooth'});$('tripPreparation').focus();});$('workReport').addEventListener('click',()=>{show('operaciones');$('workNoteText').focus();});
-  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);loaded=true;await identity();await refresh();
+  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();refrescarPanelOperativo();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);loaded=true;await identity();await refresh();
  }
  window.addEventListener('offline',()=>{synced=false;if(loaded){connection();if(detail)render(detail);status('Sin conexión. Datos desactualizados: consulta únicamente. No se confirmarán ventas ni validaciones.');}stopCamera();});window.addEventListener('online',()=>{if(loaded)refresh();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else if(loaded)refresh();});window.addEventListener('pagehide',stopCamera);window.addEventListener('transport:logout',()=>{disposed=true;readSequence++;stopCamera();if(loaded)clear();pending.clear();});
  const timer=setInterval(()=>{if(loaded&&!document.hidden&&!busy&&navigator.onLine)refresh();},30000);

@@ -60,7 +60,13 @@ async function quote(db, h) {
 
 async function current(user, id) {
     const db = await conectarBD();
-    return quote(db, await active(db, user, id));
+    const h = id ? await trip.sheet(db, user, id)
+        : (await trip.sheets(db, user)).find(hoja => norm(hoja.EST_VIA_HOJ) === 'EN CURSO');
+    if (!h || norm(h.EST_VIA_HOJ) !== 'EN CURSO') {
+        return { id: h?.ID_HOJ ?? null, disponible: false, destinos: [], asientos: [], precio: null,
+            motivo: h ? 'La venta a bordo se habilita cuando este viaje está en curso.' : 'No tienes ningún viaje en curso.' };
+    }
+    return quote(db, h);
 }
 
 async function sell(user, id, body) {
