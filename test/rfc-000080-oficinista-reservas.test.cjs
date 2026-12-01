@@ -142,7 +142,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
         return result([{ ID_USU_CON: 'CON01', ID_BUS_PER: 'B0001', BUS_OPERATIVO: 'B0001' }]);
       }
       if (q.includes("UPPER(LTRIM(RTRIM(ISNULL(BOL.MET_PAG_BOL, '')))) IN ('TRANSFERENCIA','DEPOSITO')")) {
-        return result(s.tickets.filter((b) => b.COM_PAG_URL && ['TRANSFERENCIA','DEPOSITO'].includes(b.MET_PAG_BOL) && ['RESERVADO', 'PENDIENTE'].includes(b.EST_BOL)).map((b) => ({
+        return result(s.tickets.filter((b) => (b.COM_PAG_URL || b.FEC_EXP_RES_UTC > Date.now()) && ['TRANSFERENCIA','DEPOSITO'].includes(b.MET_PAG_BOL) && ['RESERVADO', 'PENDIENTE'].includes(b.EST_BOL)).map((b) => ({
           ...b,
           PIS_ASI: 1,
           NUMERO_ASIENTO: 1,
@@ -241,6 +241,9 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   const restore = await (await api('/usuario/reservas/H0001/bloqueos','PAS01')).json();
   assert.equal(restore.bloqueos.length,2);
   assert.equal(restore.bloqueos[0].vence,dataTrans.expiraEnUtc);
+  const esperando = await (await api('/oficinista/boletos/pendientes-transferencia', 'OFI01')).json();
+  assert.equal(esperando.total, 2);
+  assert.ok(esperando.boletos.every(boleto => !boleto.COM_PAG_URL));
   const choque = await api('/usuario/reservas/bloqueos','PAS02','POST',{idHoja:'H0001',asientos:['A0001']});
   assert.equal(choque.status,409);
   assert.deepEqual(await choque.json(),{success:false,code:'ASIENTOS_OCUPADOS',asientos:['A0001'],

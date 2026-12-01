@@ -122,7 +122,7 @@
   }
 
   function filaTransferenciaPendiente(boleto) {
-    const tieneComprobante = Boolean(boleto.COM_PAG_URL);
+    const tieneComprobante = Boolean(boleto.COM_PAG_URL?.trim());
     const bus = boleto.HOJA?.BUS || {};
     const hora = boleto.HORA_SAL_FRE || boleto.HOJA?.FRECUENCIA?.HORA_SAL_FRE || '08:00';
     const asiento = boleto.ASIENTO?.ETIQUETA || boleto.ETIQUETA_ASIENTO || '—';
@@ -167,10 +167,10 @@
           </div>
         </td>
         <td class="text-right">
-          <div class="actions">
+          ${tieneComprobante ? `<div class="actions">
             <button class="btn btn-success btn-sm" type="button" data-aprobar-transferencia="${App.escapar(boleto.ID_BOL)}">Aprobar pago</button>
             <button class="btn btn-danger-soft btn-sm" type="button" data-rechazar-transferencia="${App.escapar(boleto.ID_BOL)}">Rechazar pago</button>
-          </div>
+          </div>` : '<span class="muted">Pendiente de envío</span>'}
         </td>
       </tr>`;
   }
@@ -187,8 +187,8 @@
         <tr><td colspan="6">
           <div class="empty-state">
             <div class="empty-icon">✓</div>
-            <h3>No hay transferencias pendientes de revisión</h3>
-            <p>Cuando un pasajero reserve por transferencia en línea, su comprobante aparecerá automáticamente en esta bandeja.</p>
+            <h3>No hay reservas pendientes</h3>
+            <p>Aquí aparecen las reservas vigentes que esperan comprobante y los pagos enviados a revisión.</p>
           </div>
         </td></tr>`;
       return;

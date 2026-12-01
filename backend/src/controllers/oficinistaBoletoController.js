@@ -804,8 +804,10 @@ async function listarPendientesTransferencia(req, res) {
             .input('cooperativa', sql.VarChar(5), cooperativa || null)
             .query(`
                 ${construirSelectBoleto(esquema)}
-                WHERE UPPER(LTRIM(RTRIM(ISNULL(BOL.MET_PAG_BOL, '')))) IN ('TRANSFERENCIA','DEPOSITO') AND BOL.COM_PAG_URL IS NOT NULL
+                WHERE UPPER(LTRIM(RTRIM(ISNULL(BOL.MET_PAG_BOL, '')))) IN ('TRANSFERENCIA','DEPOSITO')
                   AND UPPER(LTRIM(RTRIM(ISNULL(BOL.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE')
+                  AND (NULLIF(LTRIM(RTRIM(BOL.COM_PAG_URL)), '') IS NOT NULL
+                       OR BOL.FEC_EXP_RES_UTC > SYSUTCDATETIME())
                   AND (@cooperativa IS NULL OR F.ID_COP_PER = @cooperativa)
                 ORDER BY
                     CASE WHEN BOL.COM_PAG_URL IS NOT NULL AND LTRIM(RTRIM(BOL.COM_PAG_URL)) <> '' THEN 0 ELSE 1 END,
