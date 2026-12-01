@@ -43,7 +43,7 @@
         <!-- Bandeja automática de reservas por transferencia pendientes de aprobación -->
         <div class="section-head">
           <div>
-            <h2>Reservas por transferencia pendientes de aprobación</h2>
+            <h2>Reservas pendientes de pago y revisión</h2>
             <p>Verifica el comprobante bancario adjunto por el pasajero antes de aprobar el boleto o rechazar la reserva para liberar el asiento.</p>
           </div>
           <span class="badge badge-warning" id="contadorTransferenciasPendientes">0 pendientes</span>
@@ -51,7 +51,7 @@
 
         <section class="panel mb-3" id="bandejaTransferencias">
           <div class="table-wrap">
-            <table class="data-table" aria-label="Reservas por transferencia pendientes de aprobación">
+            <table class="data-table" aria-label="Reservas pendientes de pago y revisión">
               <thead>
                 <tr>
                   <th>Pasajero</th>
@@ -178,7 +178,7 @@
         <button class="modal-close" type="button" data-cerrar-modal aria-label="Cerrar">×</button>
       </header>
       <div class="modal-body">
-        <video id="videoCamara" playsinline muted style="width:100%;border-radius:10px;background:#101828;min-height:220px;"></video>
+        <video id="videoCamara" playsinline muted class="scanner-video"></video>
         <p class="help mt-1" id="estadoCamara">Iniciando cámara…</p>
       </div>
       <footer class="modal-footer">

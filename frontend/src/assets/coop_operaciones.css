@@ -43,6 +43,30 @@ body.coop-dashboard[data-coop-operaciones] {
     border-radius: 14px;
 }
 
+.coop-dashboard[data-coop-operaciones] .page-head {
+    padding: clamp(1.125rem, 3vw, 2rem);
+    background: #fff;
+    border: 1px solid var(--panel-tint-strong);
+    border-left: 5px solid var(--admin-primary);
+    border-radius: var(--panel-radius);
+    margin-bottom: 1.25rem;
+}
+
+.coop-dashboard[data-coop-operaciones] .data-table thead th {
+    color: var(--panel-accent);
+    background: var(--panel-tint);
+}
+
+.coop-dashboard[data-coop-operaciones] .scanner-form .btn-success {
+    color: #fff;
+    background: var(--admin-primary);
+    border-color: var(--admin-primary);
+}
+
+.coop-dashboard[data-coop-operaciones] .scanner-form .btn-success:hover {
+    background: var(--admin-primary-dark);
+}
+
 .coop-dashboard[data-coop-operaciones] .sale-grid > div {
     min-width: 0;
 }
@@ -53,4 +77,49 @@ body.coop-dashboard[data-coop-operaciones] {
 
 .coop-dashboard[data-coop-operaciones] .seat.occupied {
     cursor: default;
+}
+
+[data-coop-operaciones] .panel-toolbar h2,
+[data-coop-operaciones] .sale-grid h2 {
+    font-size: 1rem;
+}
+
+[data-coop-operaciones] .sale-passenger-heading {
+    margin-block: 1.25rem .625rem;
+}
+
+[data-coop-operaciones] .sale-passenger-summary {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-coop-operaciones] .selected-departure {
+    background: var(--panel-tint);
+}
+
+[data-coop-operaciones] .payment-proof {
+    padding: .75rem;
+    text-align: center;
+    background: var(--panel-tint);
+    border: 1px solid var(--panel-tint-strong);
+    border-radius: var(--panel-radius-sm);
+}
+
+[data-coop-operaciones] .payment-proof img {
+    max-width: 100%;
+    max-height: 24rem;
+    object-fit: contain;
+    border-radius: var(--panel-radius-sm);
+}
+
+[data-coop-operaciones] .payment-bank {
+    margin-top: .25rem;
+    font-size: .75rem;
+}
+
+[data-coop-operaciones] .scanner-video {
+    width: 100%;
+    min-height: 13rem;
+    background: var(--panel-accent);
+    border-radius: var(--panel-radius);
 }

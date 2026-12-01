@@ -15,6 +15,7 @@
   <script src="../../js/panel_layout.js" defer></script>
   <script src="../../js/coop_navigation.js" defer></script>
   <script src="../../js/coop_access.js" defer></script>
+  <script src="../../js/coop_rotacion.js" defer></script>
   <script src="../../js/coop_parada.js" defer></script>
   <script src="../../js/mi_perfil.js" defer></script>
 </head>
@@ -52,7 +53,7 @@
           <article class="parada-summary-card">
             <span class="parada-summary-label">En parada</span>
             <strong id="metricEnParada" class="parada-summary-number">0</strong>
-            <span class="parada-summary-detail">Disponibles de retén</span>
+            <span class="parada-summary-detail">Registradas o planificadas</span>
           </article>
           <article class="parada-summary-card">
             <span class="parada-summary-label">Operando</span>
@@ -72,6 +73,7 @@
               <h2 id="tituloParada">Buses en parada (retén de contingencia)</h2>
               <p>Unidades habilitadas para cubrir emergencias o reemplazos de última hora.</p>
             </div>
+            <label for="fechaParada">Fecha de la hoja <input id="fechaParada" type="date"></label>
           </div>
 
           <div class="parada-table-scroll">
@@ -90,7 +92,7 @@
             <div id="paradaVacia" class="parada-empty-state" role="status" aria-live="polite" hidden>
               <span class="parada-empty-icon" aria-hidden="true">▤</span>
               <h3>No hay buses en parada</h3>
-              <p>Las unidades en estado PARADA aparecerán disponibles aquí para contingencias.</p>
+              <p>Aquí aparecen las unidades en estado PARADA y las reservas de la hoja para la fecha seleccionada.</p>
             </div>
           </div>
 

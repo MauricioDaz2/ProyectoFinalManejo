@@ -26,6 +26,30 @@ async function updateCrew(db, id, owner, body) {
             THROW 51701, 'Los dos choferes deben ser distintos.', 1;`);
 }
 
+async function readCrew(db, owner, id, lock = false) {
+    if (typeof id !== 'string' || !/^[A-Z0-9_-]{1,5}$/.test(id)) throw fail(400, 'Código de bus inválido.');
+    const { recordset: [bus] } = await company(db, owner).input('bus', sql.VarChar(5), id)
+        .query(`SELECT ID_BUS,NUM_BUS,ID_CHO_1,ID_CHO_2,ID_CON_DEF
+            FROM dbo.BUSES ${lock ? 'WITH (UPDLOCK)' : ''}
+            WHERE ID_BUS=@bus AND ID_COP_PER=@company`);
+    if (!bus) throw fail(404, 'Bus no disponible.');
+    return bus;
+}
+
+async function getCrew(user, id) {
+    const db = await conectarBD();
+    const bus = await readCrew(db, user.cooperativaId, id);
+    return { bus, personal: await staff(db, user.cooperativaId) };
+}
+
+function validCustomSeat(cell) {
+    if (String(cell?.tipoCelda || cell?.rol).toUpperCase() !== 'PERSONALIZADO') return true;
+    const { nombre, costo, icono } = cell;
+    return typeof nombre === 'string' && nombre.trim().length > 0 && nombre.trim().length <= 40 &&
+        typeof costo === 'number' && /^\d{1,6}(\.\d{1,2})?$/.test(String(costo)) &&
+        ['⭐', '💺', '🪑', '♿'].includes(icono);
+}
+
 function validateTemplate(body) {
     const name = typeof body.NOM_PLA === 'string' ? body.NOM_PLA.trim() : '';
     const layout = body.PLANTILLA;
@@ -37,7 +61,8 @@ function validateTemplate(body) {
         if (!floor || Number(floor.piso) !== i + 1 || !Array.isArray(floor.celdas) || floor.celdas.length > 500) {
             throw fail(400, 'La estructura de los pisos no es válida.');
         }
-        const validSeat = c => ['ASIENTO','NORMAL','VIP','DISCAPACIDAD'].includes(String(c?.tipoCelda || c?.rol).toUpperCase());
+        const validSeat = c => ['ASIENTO','NORMAL','VIP','DISCAPACIDAD','PERSONALIZADO'].includes(String(c?.tipoCelda || c?.rol).toUpperCase());
+        if (floor.celdas.some(c => !validCustomSeat(c))) throw fail(400, 'Revisa el nombre, el costo y el icono del asiento personalizado.');
         const seats = floor.celdas.filter(validSeat).length;
         if (seats < 4 || seats > 60 || floor.celdas.some(c => !c || typeof c !== 'object')) {
             throw fail(400, 'Cada piso debe tener entre 4 y 60 asientos.');
@@ -85,4 +110,21 @@ const handle = action => async (req,res) => {
             ? error.message : duplicate ? 'Ya existe una plantilla con ese nombre.' : 'No se pudo acceder a las plantillas del bus.'});
     }
 };
-module.exports = { updateCrew, handle, list, save, remove };
+
+async function assignCrew(user, id, body) {
+    const db = await conectarBD();
+    const tx = new sql.Transaction(db);
+    await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+        await readCrew(tx, user.cooperativaId, id, true);
+        await updateCrew(tx, id, user.cooperativaId, body);
+        const bus = await readCrew(tx, user.cooperativaId, id);
+        await tx.commit();
+        return { bus };
+    } catch (error) {
+        await tx.rollback().catch(() => {});
+        if (error.number === 51701) throw fail(400, 'Los dos choferes deben ser distintos.');
+        throw error;
+    }
+}
+module.exports = { updateCrew, getCrew, assignCrew, handle, list, save, remove, validCustomSeat };

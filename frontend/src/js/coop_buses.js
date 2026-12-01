@@ -234,7 +234,7 @@
     let p1 = 0;
     let p2 = 0;
     for (const p of plantilla.pisos) {
-      const n = (p.celdas || []).filter((c) => ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(c.tipoCelda)).length;
+      const n = (p.celdas || []).filter((c) => ['NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(c.tipoCelda)).length;
       if (Number(p.piso) === 2) p2 += n;
       else p1 += n;
     }
@@ -343,6 +343,8 @@
             <button class="btn btn-secondary btn-sm" type="button" data-accion="editar" data-id="${App.escapar(bus.ID_BUS)}">Editar</button>
             ${cc02Disponible ? `<button class="btn btn-secondary btn-sm" type="button" data-accion="categorias" data-id="${App.escapar(bus.ID_BUS)}">Categoría</button>` : ''}
             <button class="btn btn-secondary btn-sm" type="button" data-accion="asientos" data-id="${App.escapar(bus.ID_BUS)}">Plantilla de asientos</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-accion="chofer" data-id="${App.escapar(bus.ID_BUS)}">Añadir Chofer</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-accion="controlador" data-id="${App.escapar(bus.ID_BUS)}">Añadir Controlador</button>
             <select class="filter-select" data-estado-bus="${App.escapar(bus.ID_BUS)}" aria-label="Cambiar estado de la unidad ${App.escapar(bus.NUM_BUS)}">
               ${opcionesEstado(bus.EST_BUS)}
             </select>
@@ -483,29 +485,20 @@
   const templateSelect = document.getElementById('busPlantillaGuardada');
   const templateEdit = document.getElementById('busPlantillaEdicion');
   const templateName = document.getElementById('busPlantillaNombre');
-  const crewFields = {ID_CHO_1:'R006',ID_CHO_2:'R006',ID_CON_DEF:'R004'};
-  let catalog = [], crewReady = false;
+  let catalog = [];
   function option(value,label) {
     const node = document.createElement('option');
     node.value=value;node.textContent=label;return node;
   }
-  async function loadTemplates(bus=null) {
+  async function loadTemplates() {
     if (!templateSelect) return;
-    crewReady=false;
     try {
-      const {plantillas,personal}=await App.api('/coop/plantillas-bus');
+      const {plantillas}=await App.api('/coop/plantillas-bus');
       catalog=plantillas;
       for(const [select,title] of [[templateSelect,'Usar modelo base'],[templateEdit,'Nueva plantilla']]){
         select.replaceChildren(option('',title),...catalog.map(row=>option(row.ID_PLA,row.NOM_PLA)));
       }
       templateName.value='';
-      for(const [field,role] of Object.entries(crewFields)){
-        const select=document.getElementById(field);
-        select.replaceChildren(option('','Sin asignar'),...personal.filter(u=>u.ID_ROL_PER===role).map(u=>option(u.ID_USU,[u.NOM_USU,u.APE_USU].join(' '))));
-        if(bus?.[field]&&!personal.some(u=>u.ID_USU===bus[field]))select.append(option(bus[field],'Asignaci?n anterior'));
-        select.value=bus?.[field]||'';
-      }
-      crewReady=true;
     }catch(error){App.aviso(error.message,'error');}
   }
   templateSelect?.addEventListener('change',()=>{
@@ -540,6 +533,77 @@
       await App.api('/coop/plantillas-bus/'+id,{method:'DELETE'});
       await loadTemplates();App.aviso('Plantilla eliminada.','success');
     }catch(error){App.aviso(error.message,'error');}
+  });
+
+  const formTripulacion = document.getElementById('formTripulacionBus');
+  const camposTripulacion = document.getElementById('camposTripulacionBus');
+  let solicitudTripulacion = 0;
+  let guardandoTripulacion = false;
+
+  async function abrirTripulacion(id, accion) {
+    if (!id || !formTripulacion || guardandoTripulacion) return;
+    const solicitud = ++solicitudTripulacion;
+    delete formTripulacion.dataset.bus;
+    const button = formTripulacion.querySelector('[type=submit]');
+    button.disabled = true;
+    const esChofer = accion === 'chofer';
+    const campos = esChofer ? { ID_CHO_1: 'Chofer principal', ID_CHO_2: 'Chofer suplente' }
+      : { ID_CON_DEF: 'Controlador' };
+    try {
+      const { bus, personal } = await App.api('/coop/buses/' + encodeURIComponent(id) + '/tripulacion');
+      if (solicitud !== solicitudTripulacion) return;
+      if (bus.ID_BUS !== id) throw new Error('La respuesta no corresponde a la unidad seleccionada.');
+      const opciones = personal.filter(item => item.ID_ROL_PER === (esChofer ? 'R006' : 'R004'));
+      camposTripulacion.replaceChildren();
+      for (const [campo, titulo] of Object.entries(campos)) {
+        const label = document.createElement('label');
+        label.className = 'field';
+        label.textContent = titulo;
+        const select = document.createElement('select');
+        select.name = campo;
+        select.append(option('', 'Sin asignar'), ...opciones.map(item => option(item.ID_USU, [item.NOM_USU, item.APE_USU].join(' '))));
+        if (bus[campo] && !opciones.some(item => item.ID_USU === bus[campo])) {
+          select.append(option(bus[campo], 'Asignación anterior'));
+        }
+        select.value = bus[campo] || '';
+        select.dataset.original = select.value;
+        label.append(select);
+        camposTripulacion.append(label);
+      }
+      formTripulacion.dataset.bus = id;
+      document.getElementById('tituloTripulacionBus').textContent = 'Tripulación de la unidad ' + bus.NUM_BUS;
+      App.abrirModal('modalTripulacionBus');
+    } catch (error) {
+      if (solicitud === solicitudTripulacion) App.aviso(error.message, 'error');
+    } finally {
+      if (solicitud === solicitudTripulacion) button.disabled = !formTripulacion.dataset.bus;
+    }
+  }
+
+  formTripulacion?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = formTripulacion.dataset.bus;
+    if (!id || guardandoTripulacion) return;
+    const button = formTripulacion.querySelector('[type=submit]');
+    const body = Object.fromEntries([...camposTripulacion.querySelectorAll('select')]
+      .filter(select => select.value !== select.dataset.original)
+      .map(select => [select.name, select.value || null]));
+    guardandoTripulacion = true;
+    App.textoBoton(button, 'Guardando…');
+    try {
+      if (Object.keys(body).length) {
+        const { bus } = await App.api('/coop/buses/' + encodeURIComponent(id) + '/tripulacion', { method: 'PUT', body });
+        if (bus.ID_BUS !== id) throw new Error('No se pudo confirmar la unidad de la asignación.');
+        await cargar();
+        App.aviso('Tripulación guardada para la unidad ' + bus.NUM_BUS + '.', 'success');
+      }
+      App.cerrarModal('modalTripulacionBus');
+    } catch (error) {
+      App.aviso(error.message, 'error');
+    } finally {
+      guardandoTripulacion = false;
+      App.restaurarBoton(button);
+    }
   });
 
   function abrirNuevoBus() {
@@ -589,7 +653,7 @@
     actualizarPisos();
     avisoAsientos.classList.remove('hidden');
     tituloModalBus.textContent = `Editar unidad N° ${bus.NUM_BUS}`;
-    if(templateSelect){templateSelect.disabled=true;loadTemplates(bus);}
+    if(templateSelect){templateSelect.disabled=true;loadTemplates();}
     subtituloModalBus.textContent = `Placa ${bus.PLA_BUS} · Año ${bus.ANIO_BUS}`;
     App.abrirModal('modalBus');
   }
@@ -678,10 +742,6 @@
         ID_COP_PER: cooperativa
       };
 
-      if(crewReady)for(const field of Object.keys(crewFields)){
-        const value=document.getElementById(field).value;
-        if(!busEnEdicion||value!==(busEnEdicion[field]||''))cuerpo[field]=value||null;
-      }
       if (!busEnEdicion) {
         const saved=catalog.find(row=>String(row.ID_PLA)===templateSelect?.value);
         if(saved&&saved.NUM_PIS!==pisos)throw new Error('Selecciona una plantilla compatible con el n?mero de pisos.');
@@ -827,8 +887,8 @@
     let contadorAsiento = 0;
     mapaAsientos.innerHTML = SeatPlan.chassis(pisoObj, celda => {
       const kind = celda.tipoCelda;
-      const content = ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(kind)
-        ? SeatPlan.seatFace(`${numPiso}${String(++contadorAsiento).padStart(2, '0')}`, kind, celda.ubicacion)
+      const content = ['NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(kind)
+        ? SeatPlan.seatFace(`${numPiso}${String(++contadorAsiento).padStart(2, '0')}`, kind, celda.ubicacion, celda)
         : SeatPlan.special(kind);
       return `<button class="seat template-cell ${SeatPlan.faceClass(kind)}" type="button"
         data-celda-piso="${numPiso}" data-celda-fila="${Number(celda.fila)}" data-celda-col="${Number(celda.col)}"
@@ -836,6 +896,26 @@
         ${content}</button>`;
     });
   }
+
+  const camposPersonalizado = document.getElementById('asientoPersonalizadoCampos');
+  const nombrePersonalizado = document.getElementById('asientoPersonalizadoNombre');
+  const costoPersonalizado = document.getElementById('asientoPersonalizadoCosto');
+  const iconoPersonalizado = document.getElementById('asientoPersonalizadoIcono');
+  const aplicarPersonalizado = document.getElementById('asientoPersonalizadoAplicar');
+  let celdaPersonalizada;
+
+  aplicarPersonalizado?.addEventListener('click', () => {
+    if (!celdaPersonalizada || !plantillaActiva?.pisos.some(p => p.celdas.includes(celdaPersonalizada))) return;
+    const nombre = nombrePersonalizado.value.trim();
+    const costo = costoPersonalizado.valueAsNumber;
+    if (!nombre || !costoPersonalizado.checkValidity() || !Number.isFinite(costo)) {
+      App.aviso('Indica el nombre y un costo adicional válido, incluido cero.', 'error');
+      return;
+    }
+    Object.assign(celdaPersonalizada, { tipoCelda: 'PERSONALIZADO', idTipo: idTipoPorRol('NORMAL'), nombre, costo, icono: iconoPersonalizado.value });
+    plantillaActiva.modelo = 'PERSONALIZADA';
+    renderDisenadorPlantilla();
+  });
 
   function modificarCeldaPlantilla(piso, fila, col) {
     if (!plantillaActiva) return;
@@ -845,6 +925,17 @@
     const celda = pisoObj.celdas.find((c) => Number(c.fila) === Number(fila) && Number(c.col) === Number(col));
     if (!celda) return;
 
+    if (herramientaActiva === 'PERSONALIZADO') {
+      celdaPersonalizada = celda;
+      nombrePersonalizado.value = celda.nombre || '';
+      costoPersonalizado.value = celda.costo ?? '0';
+      iconoPersonalizado.value = celda.icono || '💺';
+      aplicarPersonalizado.disabled = false;
+      return;
+    }
+    delete celda.nombre;
+    delete celda.costo;
+    delete celda.icono;
     celda.tipoCelda = herramientaActiva;
     celda.ubicacion = ubicacionColumna(Number(col));
     celda.idTipo = ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(herramientaActiva) ? idTipoPorRol(herramientaActiva) : null;
@@ -1004,6 +1095,9 @@
     const chip = evento.target.closest('[data-tool]');
     if (!chip) return;
     herramientaActiva = chip.dataset.tool;
+    if (camposPersonalizado) camposPersonalizado.hidden = herramientaActiva !== 'PERSONALIZADO';
+    if (aplicarPersonalizado) aplicarPersonalizado.disabled = true;
+    celdaPersonalizada = null;
     herramientasPlantilla.querySelectorAll('[data-tool]').forEach((btn) => {
       btn.classList.toggle('active', btn === chip);
     });
@@ -1053,6 +1147,7 @@
     const id = boton.dataset.id;
     if (accion === 'nuevo') abrirNuevoBus();
     if (accion === 'editar') abrirEdicion(id);
+    if (accion === 'chofer' || accion === 'controlador') abrirTripulacion(id, accion);
     if (accion === 'categorias') abrirCategorias(id);
     if (accion === 'asientos') abrirAsientos(id);
     if (accion === 'baja') darDeBaja(id);

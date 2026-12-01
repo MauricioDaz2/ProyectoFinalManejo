@@ -8,6 +8,10 @@
 
   const API = (window.API_BASE_URL || 'http://localhost:3000/api').replace(/\/$/, '');
   const $ = (id) => document.getElementById(id);
+  const fechaParada = $('fechaParada');
+  if (fechaParada) fechaParada.value = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
 
   const estado = {
     parada: [],
@@ -17,6 +21,7 @@
   };
 
   let toastTimer = null;
+  let cargaPendiente = Promise.resolve();
 
   function escapeHtml(valor) {
     return String(valor ?? '')
@@ -99,7 +104,7 @@
 
   function actualizarResumen() {
     const buses = estado.flota;
-    const enParada = buses.filter((b) => b.EST_BUS === 'PARADA').length;
+    const enParada = estado.parada.length;
     const operando = buses.filter((b) => b.EST_BUS === 'OPERANDO').length;
     const taller = buses.filter((b) => b.EST_BUS === 'TALLER' || b.EST_BUS === 'MANTENIMIENTO').length;
     setText('metricTotalFlota', buses.length);
@@ -126,8 +131,11 @@
         <td class="parada-cell-strong">${escapeHtml(b.ID_BUS)}</td>
         <td>${escapeHtml(b.NUM_BUS)}</td>
         <td>${escapeHtml(b.PLA_BUS)}</td>
-        <td><span class="${claseEstado(b.EST_BUS)}">${escapeHtml(etiquetaEstado(b.EST_BUS))}</span></td>
-        <td><button type="button" class="parada-action parada-action-primary" data-asignar="${escapeHtml(b.ID_BUS)}">Asignar reemplazo</button></td>
+        <td><span class="${claseEstado(b.EST_BUS)}">${escapeHtml(b.enViaje ? 'Viaje en curso' : etiquetaEstado(b.EST_BUS))}</span>
+          ${b.origen ? `<div>${escapeHtml(b.origen)}</div>` : ''}</td>
+        <td>${b.EST_BUS === 'PARADA' && !b.enViaje
+          ? `<button type="button" class="parada-action parada-action-primary" data-asignar="${escapeHtml(b.ID_BUS)}">Asignar reemplazo</button>`
+          : `<button type="button" class="parada-action parada-action-muted" data-asientos="${escapeHtml(b.ID_BUS)}">Ver asientos</button>`}</td>
       </tr>
     `).join('');
     setText('contadorParada', `${buses.length} ${buses.length === 1 ? 'bus en parada' : 'buses en parada'}`);
@@ -179,13 +187,41 @@
     try {
       const data = await fetchJson(`${API}/coop/parada/flota?estado=PARADA`);
       estado.parada = data.buses || [];
-      renderParada(estado.parada);
     } catch (error) {
       estado.parada = [];
       renderParada([]);
       mostrarToast(error.message || 'No se pudieron cargar los buses en parada.', true);
       throw error;
     }
+  }
+
+  async function incluirReservas() {
+    const rotacion = window.CoopRotacion;
+    const cooperativaId = usuario?.cooperativaId || window.App?.sesion()?.cooperativaId;
+    const fecha = fechaParada?.value;
+    if (!rotacion || !cooperativaId || !rotacion.esFechaIso(fecha)) return;
+    let guardado;
+    try {
+      guardado = rotacion.cargar(window.localStorage, cooperativaId, () => null);
+    } catch {
+      return;
+    }
+    if (!guardado || ![guardado.general, ...guardado.grupos].some(hoja => hoja?.asignaciones?.[fecha])) return;
+    const [catalogo, datos] = await Promise.all([
+      fetchJson(`${API}/coop/frecuencias`), fetchJson(`${API}/coop/grupos-programacion`)
+    ]);
+    const activos = datos.enCurso || [];
+    const enViaje = new Set(activos.map(viaje => viaje.ID_BUS));
+    const porBus = new Map(estado.parada.map(bus => [bus.ID_BUS, { ...bus, enViaje: enViaje.has(bus.ID_BUS) }]));
+    const flota = new Map(estado.flota.map(bus => [bus.ID_BUS, bus]));
+    const frecuencias = (catalogo.frecuencias || []).filter(f => String(f.EST_RES) === '1');
+    for (const { id, origen } of rotacion.reservasDeFecha(guardado, frecuencias, datos.grupos || [], activos, fecha)) {
+      const unidad = porBus.get(id) || flota.get(id);
+      if (!unidad) continue;
+      const origenes = new Set([...(unidad.origenes || []), origen]);
+      porBus.set(id, { ...unidad, origenes, origen: [...origenes].join(' / '), enViaje: enViaje.has(id) });
+    }
+    estado.parada = [...porBus.values()];
   }
 
   async function cargarFlotaCompleta() {
@@ -203,16 +239,28 @@
     }
   }
 
-  async function cargarTodo() {
+  function cargarTodo() {
+    cargaPendiente = cargaPendiente.then(actualizarVista);
+    return cargaPendiente;
+  }
+
+  async function actualizarVista() {
     const btnActualizar = $('btnActualizarParada');
     if (btnActualizar) btnActualizar.disabled = true;
     actualizarAviso('Consultando buses en parada y flota de tu cooperativa...');
     try {
       await Promise.all([cargarParada(), cargarFlotaCompleta()]);
-      actualizarAviso(`Información actualizada: ${estado.parada.length} buses en parada y ${estado.flota.length} unidades en tu flota.`);
+      try {
+        await incluirReservas();
+        actualizarAviso(`Información actualizada: ${estado.parada.length} buses en parada y ${estado.flota.length} unidades en tu flota.`);
+      } catch (error) {
+        actualizarAviso('La flota se cargó. No se pudieron consultar las reservas de la hoja: ' + error.message, true);
+      }
     } catch (error) {
       actualizarAviso(error.message || 'No se pudo consultar la parada de buses.', true);
     } finally {
+      renderParada(estado.parada);
+      actualizarResumen();
       if (btnActualizar) btnActualizar.disabled = false;
     }
   }
@@ -260,7 +308,7 @@
       });
       cerrarDialogo($('modalAsignar'));
       mostrarToast(data.message || 'Bus de reemplazo asignado correctamente.');
-      await Promise.all([cargarParada(), cargarFlotaCompleta()]);
+      await cargarTodo();
       actualizarAviso(`Reemplazo asignado. ${estado.parada.length} buses en parada y ${estado.flota.length} unidades en tu flota.`);
     } catch (error) {
       if (errorBox) errorBox.textContent = error.message || 'No se pudo asignar el bus de reemplazo.';
@@ -310,6 +358,10 @@
   }
 
   function enlazarEventos() {
+    fechaParada?.addEventListener('change', cargarTodo);
+    window.addEventListener?.('storage', event => {
+      if (event.key === window.CoopRotacion?.claveAlmacen(usuario?.cooperativaId)) cargarTodo();
+    });
     $('btnActualizarParada')?.addEventListener('click', cargarTodo);
     $('btnConfirmarAsignar')?.addEventListener('click', asignarBusReemplazo);
     $('buscarFlota')?.addEventListener('input', aplicarFiltrosFlota);
@@ -329,6 +381,8 @@
     $('tablaParada')?.addEventListener('click', (event) => {
       const btn = event.target.closest?.('[data-asignar]');
       if (btn) abrirModalAsignar(btn.dataset.asignar);
+      const asientos = event.target.closest?.('[data-asientos]');
+      if (asientos) abrirModalAsientos(asientos.dataset.asientos);
     });
 
     $('tablaFlota')?.addEventListener('click', (event) => {

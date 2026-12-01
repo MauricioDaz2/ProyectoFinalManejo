@@ -8,7 +8,7 @@ const SeatPlan = (() => {
         PERSONALIZADA: 'Personalizada'
     };
 
-    const seatKinds = new Set(['NORMAL', 'VIP', 'DISCAPACIDAD', 'ASIENTO']);
+    const seatKinds = new Set(['NORMAL', 'VIP', 'DISCAPACIDAD', 'ASIENTO', 'PERSONALIZADO']);
     const specialLabels = {
         PASILLO: ['🚶', 'Pasillo'], BANO: ['🚻', 'Baño WC'],
         ESCALERA: ['🪜', 'Escalera'], VACIO: ['🚫', 'Bloqueado']
@@ -17,8 +17,9 @@ const SeatPlan = (() => {
         const [icon, label] = Object.hasOwn(specialLabels, kind) ? specialLabels[kind] : specialLabels.VACIO;
         return `<span class="cell-special-icon" aria-hidden="true">${icon}</span><small>${label}</small>`;
     }
-    function seatFace(label, kind, location) {
-        const sub = kind === 'DISCAPACIDAD' ? '♿ Discap.' : kind === 'VIP' ? '⭐ VIP/Cama'
+    function seatFace(label, kind, location, cell = {}) {
+        const sub = kind === 'PERSONALIZADO' ? escape([cell.icono, cell.nombre].filter(Boolean).join(' '))
+            : kind === 'DISCAPACIDAD' ? '♿ Discap.' : kind === 'VIP' ? '⭐ VIP/Cama'
             : location === 'VENTANA' ? '🪟 Ventana' : location === 'PASILLO' ? '🚶 Pasillo' : 'Normal';
         return `<span class="seat-backrest" aria-hidden="true"></span>
             <strong class="seat-number">${escape(label)}</strong><small class="seat-sub">${sub}</small>`;
@@ -30,7 +31,7 @@ const SeatPlan = (() => {
         return Object.hasOwn(specialLabels, kind) ? 'cell-' + kind.toLowerCase() : 'cell-vacio';
     }
     function button(seat, attribute, available, selected, cell = {}) {
-        const kind = ({TIP01:'NORMAL', TIP02:'VIP', TIP03:'DISCAPACIDAD'})[seat.ID_TIP_PER]
+        const kind = cell.tipoCelda === 'PERSONALIZADO' ? 'PERSONALIZADO' : ({TIP01:'NORMAL', TIP02:'VIP', TIP03:'DISCAPACIDAD'})[seat.ID_TIP_PER]
             || cell.tipoCelda || String(seat.NOM_TIP || 'NORMAL').toUpperCase();
         const location = seat.UBI_ASI || cell.ubicacion;
         const label = seat.ETIQUETA || seat.ID_ASI;
@@ -41,9 +42,9 @@ const SeatPlan = (() => {
             else if (['OCUPADO','EMITIDO','PAGADO','USADO','CONFIRMADO','OK'].includes(status)) { state = 'occupied'; stateLabel = 'Ocupado'; }
             else { state = 'unavailable'; stateLabel = 'No seleccionable'; }
         }
-        const type = kind === 'DISCAPACIDAD' ? 'Accesible' : seat.NOM_TIP || kind;
+        const type = kind === 'PERSONALIZADO' ? cell.nombre : kind === 'DISCAPACIDAD' ? 'Accesible' : seat.NOM_TIP || kind;
         const title = escape([label, type, location, stateLabel].filter(Boolean).join(' · '));
-        const content = seatFace(label, kind, location);
+        const content = seatFace(label, kind, location, cell);
         const classes = `seat template-cell ${faceClass(kind)} ${state}${selected ? ' selected' : ''}`;
         if (!attribute) return `<span class="${classes}" title="${title}">${content}<small class="seat-state">${stateLabel}</small></span>`;
         return `<button type="button" class="${classes}" ${attribute}="${escape(seat.ID_ASI)}" aria-pressed="${selected}" title="${title}" ${available ? '' : 'disabled'}>
@@ -121,7 +122,7 @@ const SeatPlan = (() => {
       </div></div>`;
     }
 
-    function render(template, floor, seats, drawSeat = seat => button(seat, null, seat.DISPONIBLE ?? seat.ESTADO_ASIENTO === 'LIBRE', false), model) {
+    function render(template, floor, seats, drawSeat = (seat, cell) => button(seat, null, seat.DISPONIBLE ?? seat.ESTADO_ASIENTO === 'LIBRE', false, cell), model) {
         const layout = template?.pisos?.find(p => Number(p.piso) === Number(floor));
         const columns = columnsFor(layout);
         const name = model || template?.modelo;

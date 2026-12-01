@@ -4,7 +4,16 @@ const enabled = () => false;
 const today = "CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time')";
 const allowedSheet = `EXISTS (SELECT 1 FROM dbo.fn_CC_HojaVigente(H.ID_HOJ,${today}))`;
 const effectiveBus = () => 'COALESCE(H.ID_BUS_REE,H.ID_BUS_PER)';
+const reservableWeb = `UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADO','PROGRAMADA')
+    AND UPPER(ISNULL(B.EST_BUS, 'ACTIVO')) <> 'INACTIVO'
+    AND ISNULL(F.EST_RES, '1') <> '0'
+    AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
+    AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)`;
 const activeTicket = "UPPER(LTRIM(RTRIM(ISNULL(EST_BOL,'')))) NOT IN ('CANCELADO','CANCELADA','ANULADO','ANULADA','INVALIDO','INVALIDA','VENCIDO','VENCIDA','RECHAZADO','RECHAZADA')";
+const activeSeatTicket = alias => `${activeTicket.replaceAll('EST_BOL', alias + '.EST_BOL')}
+    AND NOT (UPPER(LTRIM(RTRIM(ISNULL(${alias}.EST_BOL,'')))) IN ('RESERVADO','PENDIENTE')
+        AND NULLIF(LTRIM(RTRIM(${alias}.COM_PAG_URL)), '') IS NULL
+        AND ${alias}.FEC_EXP_RES_UTC IS NOT NULL AND ${alias}.FEC_EXP_RES_UTC <= SYSUTCDATETIME())`;
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const sqlErrors = {
     51201: 'OPERACION_OCUPADA',
@@ -50,10 +59,12 @@ async function checkSchedule(db, id, start, last) {
           AND ISNULL(f.EST_RES, '0') = '1'
           AND f.FEC_HOR_INI_FRE <= @start
           AND (f.FEC_HOR_FIN_FRE IS NULL OR f.FEC_HOR_FIN_FRE >= @last)`);
-    if (!result.recordset.length) throw fail(409, 'FRECUENCIA_NO_VIGENTE', 'La frecuencia está inactiva o no cubre la fecha completa de la salida.');
+    if (!result.recordset.length) throw fail(409, 'FRECUENCIA_NO_VIGENTE', start === last
+        ? 'La frecuencia está inactiva o no está vigente en la fecha de partida.'
+        : 'La frecuencia está inactiva o no cubre la fecha completa de la salida.');
 }
 
 async function scheduled() {}
 async function sale() {}
 
-module.exports = { enabled, today, allowedSheet, effectiveBus, activeTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };
+module.exports = { enabled, today, allowedSheet, effectiveBus, reservableWeb, activeTicket, activeSeatTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };

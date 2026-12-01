@@ -29,6 +29,7 @@ test('RFC-000080: portal del pasajero elimina Efectivo en línea, incluye tempor
 test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por 5 min en Transferencia y libera reservas vencidas', async (t) => {
   const users = {
     PAS01: { ID_USU: 'PAS01', ID_ROL_PER: 'R005', EST_USU: '1', NOM_USU: 'Ana', APE_USU: 'Pérez', COR_USU: '1801234567' },
+    PAS02: { ID_USU: 'PAS02', ID_ROL_PER: 'R005', EST_USU: '1' },
     OFI01: { ID_USU: 'OFI01', ID_ROL_PER: 'R003', EST_USU: '1', ID_COP_PER: 'CP001', EST_COP: '1', NOM_USU: 'Luis', APE_USU: 'Oficinista' }
   };
 
@@ -81,7 +82,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
       if (q.startsWith('SELECT DATEADD(minute,5')) return result([{deadline:new Date(Date.now()+300000)}]);
       if (q.startsWith('SELECT TOP 1 ID_BOL FROM BOLETOS')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()));
       if (q.startsWith('SELECT ID_ASI_PER AS asiento')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({asiento:b.ID_ASI_PER,boleto:b.ID_BOL,vence:b.FEC_EXP_RES_UTC})));
-      if (q.startsWith('SELECT ID_BOL AS ticket')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({ticket:b.ID_BOL})));
+      if (q.startsWith('SELECT ID_BOL AS ticket')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({ticket:b.ID_BOL,asiento:b.ID_ASI_PER})));
       if (q.startsWith('SELECT PRE_FIN_BOL')) return result(s.tickets.filter(b => b.ID_BOL===p.id && b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.ID_ASI_PER===p.seat && !b.COM_PAG_URL && b.FEC_EXP_RES_UTC>Date.now()));
       if (q.startsWith('SELECT ID_USU,ID_ROL_PER')) return result();
       if (q.startsWith('UPDATE dbo.BOLETOS SET NOM_PAS_BOL')) {
@@ -97,7 +98,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
           TAR_BAS_FRE: 7.50, PIS_ASI: 1
         })));
       }
-      if (q.startsWith('SELECT ID_BOL FROM dbo.BOLETOS')) {
+      if (q.startsWith('SELECT ID_BOL, ID_ASI_PER FROM dbo.BOLETOS')) {
         return result(s.tickets.filter((b) =>
           b.ID_HOJ_PER === p.sheetOccupied
           && Object.entries(p).some(([k, v]) => k.startsWith('occupied') && v === b.ID_ASI_PER)
@@ -141,7 +142,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
         return result([{ ID_USU_CON: 'CON01', ID_BUS_PER: 'B0001', BUS_OPERATIVO: 'B0001' }]);
       }
       if (q.includes("UPPER(LTRIM(RTRIM(ISNULL(BOL.MET_PAG_BOL, '')))) IN ('TRANSFERENCIA','DEPOSITO')")) {
-        return result(s.tickets.filter((b) => b.COM_PAG_URL && ['TRANSFERENCIA','DEPOSITO'].includes(b.MET_PAG_BOL) && ['RESERVADO', 'PENDIENTE'].includes(b.EST_BOL)).map((b) => ({
+        return result(s.tickets.filter((b) => (b.COM_PAG_URL || b.FEC_EXP_RES_UTC > Date.now()) && ['TRANSFERENCIA','DEPOSITO'].includes(b.MET_PAG_BOL) && ['RESERVADO', 'PENDIENTE'].includes(b.EST_BOL)).map((b) => ({
           ...b,
           PIS_ASI: 1,
           NUMERO_ASIENTO: 1,
@@ -196,6 +197,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   const { store } = require('../backend/src/security/sessionStore');
   const tokens = {
     PAS01: store.create('PAS01'),
+    PAS02: store.create('PAS02'),
     OFI01: store.create('OFI01')
   };
 
@@ -239,6 +241,13 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   const restore = await (await api('/usuario/reservas/H0001/bloqueos','PAS01')).json();
   assert.equal(restore.bloqueos.length,2);
   assert.equal(restore.bloqueos[0].vence,dataTrans.expiraEnUtc);
+  const esperando = await (await api('/oficinista/boletos/pendientes-transferencia', 'OFI01')).json();
+  assert.equal(esperando.total, 2);
+  assert.ok(esperando.boletos.every(boleto => !boleto.COM_PAG_URL));
+  const choque = await api('/usuario/reservas/bloqueos','PAS02','POST',{idHoja:'H0001',asientos:['A0001']});
+  assert.equal(choque.status,409);
+  assert.deepEqual(await choque.json(),{success:false,code:'ASIENTOS_OCUPADOS',asientos:['A0001'],
+    message:'Uno o más asientos ya están reservados o vendidos.'});
   for (const method of ['TRANSFERENCIA','DEPOSITO']) {
     assert.equal((await api('/usuario/reservas','PAS01','POST',{idBoletos:ids,metodoPago:method})).status,400);
   }
@@ -246,7 +255,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   form.set('idHoja','H0001');
   form.set('idBoletos',JSON.stringify(ids));
   form.set('metodoPago','DEPOSITO');
-  form.set('pasajeros',JSON.stringify(['A0001','A0002'].map((asiento,i)=>({asiento,nombre:'Pasajero '+i,documento:'extranjero',cedula:'TEST0'+i,tipo:i?'NINO':'ADULTO'}))));
+  form.set('pasajeros',JSON.stringify(['A0001','A0002'].map((asiento,i)=>({asiento,nombre:'Pasajero '+i,documento:'extranjero',cedula:'TEST0'+i,tipo:i?'NINO':'ADULTO'})).reverse()));
   form.set('comprobante',new Blob(['incorrecto'],{type:'application/pdf'}),'prueba.pdf');
   assert.equal((await api('/usuario/reservas','PAS01','POST',form)).status,400);
   form.set('comprobante',new Blob(['%PDF-1.4\n%%EOF'],{type:'application/pdf'}),'prueba.pdf');
@@ -314,6 +323,7 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
 
   // 2. Probar cálculo automático de precio y ocultamiento de ID_HOJ en Ventanilla
   const elsVentanilla = new Map();
+  let fechaSinSalidas = false;
   const getV = (id) => {
     if (!elsVentanilla.has(id)) {
       elsVentanilla.set(id, {
@@ -344,9 +354,12 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
       cerrarModal() {},
       textoBoton() {},
       restaurarBoton() {},
-      async api(route) {
+      async api(route, options) {
         if (route === '/oficinista/resumen') return { resumen: { BOLETOS_HOY: 1, VENDIDOS_HOY: 1, RESERVADOS_HOY: 0, VALIDADOS_HOY: 0, INGRESOS_HOY: 8, PROMEDIO_BOLETO: 8, HOJAS_HOY: 1 } };
         if (route === '/oficinista/hojas') {
+          if (fechaSinSalidas && options.query.fecha !== '2026-11-05') {
+            return { hojas: [], fechasDisponibles: { anterior: '2026-11-05', siguiente: null } };
+          }
           return {
             hojas: [{
               ID_HOJ: 'H0099', CIU_ORI_FRE: 'AMBATO', CIU_DES_FRE: 'GUAYAQUIL',
@@ -384,16 +397,23 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
   assert.doesNotMatch(getV('tablaHojas').innerHTML, /H0099 ·/);
 
   // Seleccionar salida y asiento VIP ('00002')
-  await getV('tablaHojas').events.click({ target: { closest: () => ({ dataset: { hoja: 'H0099' } }) } });
+  await getV('tablaHojas').events.click({ target: { closest: selector => selector === '[data-hoja]' ? { dataset: { hoja: 'H0099' } } : null } });
   await new Promise(setImmediate);
   assert.doesNotMatch(getV('subtituloAsientos').textContent, /H0099/);
 
   getV('mapaAsientosVenta').events.click({ target: { closest: () => ({ dataset: { asientoVenta: '00002' } }) } });
   assert.equal(getV('precioBoleto').value, '11.50');
   assert.equal(getV('metodoPago').value, 'EFECTIVO');
-
-  // Cambiar a tarifa tercera edad (50%) recalcula automáticamente a $5.75
   getV('tipoTarifaVentanilla').value = 'TERCERA_EDAD_50';
   getV('tipoTarifaVentanilla').events.change();
   assert.equal(getV('precioBoleto').value, '5.75');
+  fechaSinSalidas = true;
+  getV('fechaVentanilla').value = '2026-12-02';
+  await getV('fechaVentanilla').events.change();
+  assert.match(getV('tablaHojas').innerHTML, /data-fecha-salida="2026-11-05"/);
+  await getV('tablaHojas').events.click({ target: { closest: selector =>
+    selector === '[data-fecha-salida]' ? { dataset: { fechaSalida: '2026-11-05' } } : null } });
+  assert.equal(getV('fechaVentanilla').value, '2026-11-05');
+  assert.match(getV('tablaHojas').innerHTML, /data-hoja="H0099"/);
+
 });

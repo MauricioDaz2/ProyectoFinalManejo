@@ -87,6 +87,8 @@ router.delete('/plantillas-bus/:id', templates.handle(req => templates.remove(re
 router.get('/buses', listarBuses);
 router.get('/buses/:id', obtenerBus);
 router.get('/buses/:id/asientos', listarAsientos);
+router.get('/buses/:id/tripulacion', templates.handle(req => templates.getCrew(req.auth, req.params.id)));
+router.put('/buses/:id/tripulacion', templates.handle(req => templates.assignCrew(req.auth, req.params.id, req.body)));
 router.put('/buses/:id/plantilla', guardarPlantillaAsientos);
 router.post('/buses/imagen', (req, res, next) => busPhotoUpload(req, res, (err) => {
     if (err) return res.status(400).json({ success: false, message: 'La fotografía del bus debe ser JPG, PNG o WebP de máximo 5 MB.' });
@@ -122,6 +124,7 @@ router.delete('/frecuencias/:id', eliminarFrecuencia);
 router.get('/grupos-programacion', groups.handle(groups.list));
 router.post('/grupos-programacion', groups.handle(groups.edit));
 router.post('/grupos-programacion/generar', groups.handle(groups.generate));
+router.post('/grupos-programacion/publicar', groups.handle(groups.publish));
 const adminParadaController = require('../controllers/adminParadaController');
 router.get('/parada/flota', adminParadaController.listarFlota);
 router.put('/parada/asignar/:idHoja', adminParadaController.asignarBusReemplazo);

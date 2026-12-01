@@ -19,6 +19,7 @@ const reservationForm = document.querySelector('#reservationForm');
 const qrResult = document.querySelector('#qrResult');
 const metodoPagoInput = document.querySelector('#metodoPago');
 const bancoOrigenInput = document.querySelector('#bancoOrigen');
+const reservationError = document.querySelector('#reservationError');
 const comprobanteInput = document.querySelector('#comprobante');
 const cancelReservation = document.querySelector('#cancelReservation');
 const btnSubmitAccion = document.querySelector('#btnSubmitAccion');
@@ -156,11 +157,11 @@ const renderTabs = (floors) => {
 
 function renderPassengerTypes() {
     passengerTypesContainer.innerHTML = selectedSeats.map(seat => `
-        <fieldset class="usuario-field">
+        <fieldset class="usuario-field" data-asiento="${escapeHtml(seat.ID_ASI)}">
           <legend>Pasajero del asiento ${escapeHtml(etiquetaVisibleAsiento(seat))} · ${escapeHtml(seat.NOM_TIP || 'NORMAL')} (base ${Number(viajeActual?.tarifaBase || seat.PRE_TIP || 5).toFixed(2)} + recargo ${Number(seat.RECARGO_TIP || 0).toFixed(2)} = $${Number(seat.PRE_TIP || 5).toFixed(2)})</legend>
           <label>Nombre completo <input name="nombre" maxlength="100" required></label>
           <label>Tipo de documento <select name="documento"><option value="cedula">Cédula ecuatoriana</option><option value="extranjero">Documento extranjero</option></select></label>
-          <label>Identificación <input name="cedula" maxlength="10" required></label>
+          <label>Identificación <input name="cedula" maxlength="10" autocomplete="off" required></label>
           <label>Categoría <select name="tipo" data-seat-id="${escapeHtml(seat.ID_ASI)}">
             <option value="ADULTO">Adulto (100%)</option><option value="NINO">Niño / Menor (50%)</option>
             <option value="ADULTO_MAYOR">Adulto mayor (50%)</option><option value="DISCAPACIDAD">Discapacidad (50%)</option>
@@ -225,7 +226,9 @@ const loadSeats = async () => {
 async function requestCheckout(path, options) {
     const response = await fetch(API_BASE + '/usuario/reservas' + path, options);
     const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo completar la operación.');
+    if (!response.ok || !data.success) throw Object.assign(new Error(data.message || 'No se pudo completar la operación.'), {
+        code: data.code, asientos: data.asientos
+    });
     return data;
 }
 
@@ -264,7 +267,23 @@ holdButton.addEventListener('click', async () => {
         await loadSeats();
         await restoreSelection();
     } catch (error) {
-        showError(error.message);
+        if (error.code === 'ASIENTOS_OCUPADOS') {
+            const ocupados = new Set(error.asientos || []);
+            const retirados = selectedSeats.filter(seat => ocupados.has(seat.ID_ASI)).map(etiquetaVisibleAsiento);
+            await loadSeats();
+            selectedSeats = selectedSeats.flatMap(seat => seats.filter(actual =>
+                actual.ID_ASI === seat.ID_ASI && actual.ESTADO_ASIENTO === 'LIBRE' && !ocupados.has(actual.ID_ASI)));
+            if (viajeActual) renderFloor(activeFloor);
+            actualizarResumenReserva();
+            reservationPanel.classList.toggle('visible', selectedSeats.length > 0);
+            showError(retirados.length ? `Se ocuparon los asientos ${retirados.join(', ')}. Los demás asientos libres siguen seleccionados.` : error.message);
+        } else if (error.code === 'BLOQUEO_EXISTENTE') {
+            try {
+                await loadSeats();
+                await restoreSelection();
+                if (!boletosRetenidos.length) showError('La selección anterior ya venció. Vuelve a elegir los asientos.');
+            } catch (restoreError) { showError(restoreError.message); }
+        } else showError(error.message);
     } finally {
         busy = holdButton.disabled = false;
     }
@@ -273,10 +292,35 @@ holdButton.addEventListener('click', async () => {
 reservationForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !boletosRetenidos.length || timerExpiraMs <= Date.now()) return;
-    const passengers = Array.from(passengerTypesContainer.querySelectorAll('fieldset'), (group, index) => ({
-        asiento: selectedSeats[index].ID_ASI, nombre: group.elements.nombre.value.trim(),
-        documento: group.elements.documento.value, cedula: group.elements.cedula.value.trim(), tipo: group.elements.tipo.value
+    reservationError.hidden = true;
+    const groups = [...passengerTypesContainer.querySelectorAll('fieldset[data-asiento]')];
+    const passengers = groups.map(group => ({
+        asiento: group.dataset.asiento, nombre: group.elements.namedItem('nombre').value.trim(),
+        documento: group.elements.namedItem('documento').value,
+        cedula: group.elements.namedItem('cedula').value.trim().toUpperCase(),
+        tipo: group.elements.namedItem('tipo').value
     }));
+    const showReservationError = message => {
+        reservationError.textContent = message;
+        reservationError.hidden = false;
+    };
+    const documents = new Set();
+    for (const [index, person] of passengers.entries()) {
+        const seat = selectedSeats.find(item => item.ID_ASI === person.asiento);
+        const label = seat ? etiquetaVisibleAsiento(seat) : person.asiento;
+        const esCedula = person.documento === 'cedula';
+        const formatoValido = esCedula ? /^\d{10}$/.test(person.cedula) : /^[A-Z0-9]{5,10}$/.test(person.cedula);
+        if (!person.nombre || !formatoValido || documents.has(person.cedula)) {
+            let mensaje = 'El documento ya se usó en otro asiento.';
+            if (!person.nombre) mensaje = 'Ingresa el nombre del pasajero.';
+            else if (!formatoValido) mensaje = esCedula ? 'La cédula ecuatoriana debe tener 10 dígitos.'
+                : 'El documento extranjero debe tener entre 5 y 10 letras o números.';
+            showReservationError(`Asiento ${label}. ${mensaje}`);
+            groups[index].elements.namedItem(!person.nombre ? 'nombre' : 'cedula').focus();
+            return;
+        }
+        documents.add(person.cedula);
+    }
     const values = new FormData();
     values.set('idHoja', idHoja);
     values.set('idBoletos', JSON.stringify(boletosRetenidos));
@@ -292,7 +336,7 @@ reservationForm.addEventListener('submit', async event => {
         qrResult.hidden = false;
         qrResult.textContent = result.message;
     } catch (error) {
-        showError(error.message);
+        showReservationError(error.message);
     } finally {
         busy = btnSubmitAccion.disabled = cancelReservation.disabled = false;
     }

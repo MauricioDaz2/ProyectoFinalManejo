@@ -78,11 +78,11 @@ const obtenerAsientos = async (req, res) => {
                     SELECT H.ID_HOJ, H.FEC_PRO_HOJ, H.EST_VIA_HOJ,
                            B.ID_BUS, B.NUM_BUS, B.PLA_BUS, B.NUM_PIS, B.IMG_URL_BUS, B.MOD_PLA_BUS, B.PLANTILLA_JSON,
                            F.CIU_ORI_FRE, F.CIU_DES_FRE, F.HORA_SAL_FRE, F.TAR_BAS_FRE,
-                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.FIL_ASI, A.COL_ASI, A.UBI_ASI,
+                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, A.FIL_ASI, A.COL_ASI, A.UBI_ASI,
                            T.NOM_TIP, T.PRE_TIP,
                            CASE
-                               WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 'OCUPADO'
                                WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE') THEN 'RESERVADO'
+                               WHEN O.ID_BOL IS NOT NULL THEN 'OCUPADO'
                                ELSE 'LIBRE'
                            END AS ESTADO_ASIENTO,
                            O.ID_BOL, O.FEC_EXP_RES_UTC, O.EST_REV_PAG
@@ -96,14 +96,7 @@ const obtenerAsientos = async (req, res) => {
                         FROM BOLETOS BO
                         WHERE BO.ID_HOJ_PER = H.ID_HOJ
                           AND BO.ID_ASI_PER = A.ID_ASI
-                          AND UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO', 'RESERVADO', 'PENDIENTE')
-                          AND NOT (
-                              UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE')
-                              AND UPPER(LTRIM(RTRIM(ISNULL(BO.MET_PAG_BOL, '')))) = 'TRANSFERENCIA'
-                              AND (BO.COM_PAG_URL IS NULL OR LTRIM(RTRIM(BO.COM_PAG_URL)) = '')
-                              AND BO.FEC_EXP_RES_UTC IS NOT NULL
-                              AND BO.FEC_EXP_RES_UTC <= SYSUTCDATETIME()
-                          )
+                          AND ${cc.activeTicket.replaceAll('EST_BOL', 'BO.EST_BOL')}
                         ORDER BY
                             CASE
                                 WHEN UPPER(LTRIM(RTRIM(BO.EST_BOL))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 0
@@ -113,6 +106,7 @@ const obtenerAsientos = async (req, res) => {
                             BO.FEC_COM_BOL DESC
                     ) O
                     WHERE H.ID_HOJ = @idHoja
+                      AND ${cc.reservableWeb}
                       AND EXISTS (
                           SELECT 1 FROM FRECUENCIAS F2
                           JOIN COOPERATIVAS C ON C.ID_COP = F2.ID_COP_PER
@@ -139,13 +133,13 @@ const obtenerAsientos = async (req, res) => {
                 .query(`
                     SELECT H.ID_HOJ, H.FEC_PRO_HOJ, H.EST_VIA_HOJ, B.ID_BUS, B.NUM_BUS, B.NUM_PIS, B.IMG_URL_BUS,
                            ${columns?.tarifa ? 'F.TAR_BAS_FRE,' : ''}
-                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, T.NOM_TIP, T.PRE_TIP,
+                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, T.NOM_TIP, T.PRE_TIP,
                            ${layout.plantilla ? 'B.PLANTILLA_JSON,' : ''}
                            ${layout.fila && layout.columna ? 'A.FIL_ASI, A.COL_ASI,' : ''}
                            ${layout.ubicacion ? 'A.UBI_ASI,' : ''}
                            CASE
-                               WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 'OCUPADO'
                                WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE') THEN 'RESERVADO'
+                               WHEN O.ID_BOL IS NOT NULL THEN 'OCUPADO'
                                ELSE 'LIBRE'
                            END AS ESTADO_ASIENTO,
                            O.ID_BOL
@@ -159,7 +153,7 @@ const obtenerAsientos = async (req, res) => {
                         FROM BOLETOS BO
                         WHERE BO.ID_HOJ_PER = H.ID_HOJ
                           AND BO.ID_ASI_PER = A.ID_ASI
-                          AND UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO', 'RESERVADO', 'PENDIENTE')
+                          AND ${cc.activeTicket.replaceAll('EST_BOL', 'BO.EST_BOL')}
                         ORDER BY
                             CASE
                                 WHEN UPPER(LTRIM(RTRIM(BO.EST_BOL))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 0
@@ -169,6 +163,7 @@ const obtenerAsientos = async (req, res) => {
                             BO.FEC_COM_BOL DESC
                     ) O
                     WHERE H.ID_HOJ = @idHoja
+                      AND ${cc.reservableWeb}
                       AND EXISTS (
                           SELECT 1 FROM FRECUENCIAS F
                           JOIN COOPERATIVAS C ON C.ID_COP = F.ID_COP_PER
@@ -180,7 +175,7 @@ const obtenerAsientos = async (req, res) => {
         }
 
         if (resultado.recordset.length === 0) {
-            return res.status(404).json({ success: false, message: 'No se encontró la hoja de ruta o no tiene asientos.' });
+            return res.status(404).json({ success: false, message: 'La salida ya no admite reservas en línea o no tiene asientos. Selecciona otra salida en el catálogo.' });
         }
 
 
@@ -195,7 +190,7 @@ const obtenerAsientos = async (req, res) => {
             else contadorP1 += 1;
             const numero = piso === 2 ? contadorP2 : contadorP1;
             const etiqueta = `${piso}${String(numero).padStart(2, '0')}`;
-            const rate = fare.quote(tarifaBase, fila.ID_TIP_PER);
+            const rate = fare.quote(tarifaBase, fila.ID_TIP_PER, undefined, undefined, fila.REC_PERS_ASI);
             const recargo = rate.surcharge;
             const precioCalculado = rate.total;
 
@@ -457,14 +452,15 @@ const subirComprobanteTransferencia = async (req, res) => {
         await transaccion.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
         await cc.lock(transaccion);
         const group = await transaccion.request().input('owner', sql.VarChar(10), req.auth.id)
-            .input('sheet', sql.VarChar(5), sheet).query(`SELECT ID_BOL AS ticket FROM dbo.BOLETOS WITH (UPDLOCK,HOLDLOCK)
+            .input('sheet', sql.VarChar(5), sheet).query(`SELECT ID_BOL AS ticket, ID_ASI_PER AS asiento FROM dbo.BOLETOS WITH (UPDLOCK,HOLDLOCK)
                 WHERE ID_USU_FIN=@owner AND ID_HOJ_PER=@sheet AND EST_BOL='RESERVADO'
                   AND FEC_EXP_RES_UTC>SYSUTCDATETIME() AND COM_PAG_URL IS NULL`);
         if (group.recordset.length !== ids.length || group.recordset.some(row => !ids.includes(row.ticket))) {
             throw checkout.fail(409, 'La selección venció o cambió. Actualiza los asientos.');
         }
+        const personasPorBoleto = checkout.matchPassengers(ids, group.recordset, rows);
         for (const [index, id] of ids.entries()) {
-            const person = rows[index];
+            const person = personasPorBoleto[index];
             const request = transaccion.request().input('id', sql.VarChar(5),id).input('owner', sql.VarChar(10), req.auth.id)
                 .input('sheet', sql.VarChar(5), sheet).input('seat', sql.VarChar(5), person.asiento);
             const seat = (await request.query(`SELECT PRE_FIN_BOL FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK)
@@ -548,28 +544,33 @@ const reservarAsiento = async (req, res) => {
         const parametrosAsientos = idAsientos.map((_, index) => `@idAsiento${index}`);
         await cc.lock(transaccion);
         await cc.sale(transaccion, idHoja);
+        await liberarReservasVencidas(transaccion, idHoja);
 
         const company = await transaccion.request().input('sheet', sql.VarChar(5), idHoja).query(`
             SELECT C.EST_COP FROM dbo.COOPERATIVAS C WITH (UPDLOCK,HOLDLOCK)
             JOIN dbo.FRECUENCIAS F ON F.ID_COP_PER=C.ID_COP
             JOIN dbo.HOJAS_RUTAS H ON H.ID_FRE_PER=F.ID_FRE
             JOIN dbo.BUSES B ON B.ID_BUS=${cc.effectiveBus()} AND B.ID_COP_PER=C.ID_COP
-            WHERE H.ID_HOJ=@sheet AND C.EST_COP='1' AND UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADO','PROGRAMADA')
+            WHERE H.ID_HOJ=@sheet AND C.EST_COP='1' AND ${cc.reservableWeb}
         `);
         if (!company.recordset.length) {
             await transaccion.rollback();
-            return res.status(409).json({ success: false, message: 'El viaje no está disponible para nuevas reservas. La cooperativa puede estar suspendida o inactiva.' });
+            return res.status(409).json({ success: false, message: 'Esta salida ya no admite reservas en línea. Vuelve al catálogo y selecciona otra salida programada.' });
         }
 
         const active = await transaccion.request().input('owner', sql.VarChar(10), cedulaTitular)
             .input('sheet', sql.VarChar(5), idHoja).query("SELECT TOP 1 ID_BOL FROM BOLETOS WITH (UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheet AND ID_USU_FIN=@owner AND EST_BOL='RESERVADO' AND COM_PAG_URL IS NULL AND FEC_EXP_RES_UTC>SYSUTCDATETIME()");
-        if (active.recordset.length) throw checkout.fail(409, 'Ya tienes una selección activa en esta salida. Actualiza la página para recuperarla.');
+        if (active.recordset.length) {
+            await transaccion.rollback();
+            return res.status(409).json({success:false, code:'BLOQUEO_EXISTENTE',
+                message:'Ya tienes una selección activa en esta salida.'});
+        }
 
         const solicitudAsientos = transaccion.request().input('idHoja', sql.VarChar(5), idHoja);
         idAsientos.forEach((id, index) => solicitudAsientos.input(`idAsiento${index}`, sql.VarChar(5), id));
 
         const asiento = await solicitudAsientos.query(`
-            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, A.ID_TIP_PER, T.PRE_TIP, T.NOM_TIP
+            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, T.PRE_TIP, T.NOM_TIP
                    ${tieneTarifaFrecuencia ? ', F.TAR_BAS_FRE, A.PIS_ASI' : ''}
             FROM HOJAS_RUTAS H WITH (UPDLOCK, HOLDLOCK)
             INNER JOIN FRECUENCIAS F ON F.ID_FRE = H.ID_FRE_PER
@@ -585,10 +586,12 @@ const reservarAsiento = async (req, res) => {
 
         const occupiedRequest = transaccion.request().input('sheetOccupied', sql.VarChar(5), idHoja);
         idAsientos.forEach((id, i) => occupiedRequest.input('occupied' + i, sql.VarChar(5), id));
-        const occupied = await occupiedRequest.query(`SELECT ID_BOL FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheetOccupied AND ID_ASI_PER IN (${idAsientos.map((_, i) => '@occupied' + i).join(',')}) AND ${cc.enabled() ? cc.activeTicket : "UPPER(LTRIM(RTRIM(ISNULL(EST_BOL,'')))) NOT IN ('CANCELADO','ANULADO','INVALIDO','VENCIDO')"}`);
+        const occupied = await occupiedRequest.query(`SELECT ID_BOL, ID_ASI_PER FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheetOccupied AND ID_ASI_PER IN (${idAsientos.map((_, i) => '@occupied' + i).join(',')}) AND ${cc.activeTicket}`);
         if (occupied.recordset.length) {
             await transaccion.rollback();
-            return res.status(409).json({ success: false, message: 'Uno de los asientos ya está reservado o vendido. Actualiza la disponibilidad.' });
+            return res.status(409).json({ success: false, code: 'ASIENTOS_OCUPADOS',
+                asientos: [...new Set(occupied.recordset.map(row => row.ID_ASI_PER))],
+                message: 'Uno o más asientos ya están reservados o vendidos.' });
         }
 
         const usuario = await transaccion.request()
@@ -608,7 +611,7 @@ const reservarAsiento = async (req, res) => {
 
         for (let index = 0; index < idAsientos.length; index += 1) {
             const datos = asiento.recordset.find((fila) => fila.ID_ASI === idAsientos[index]);
-            const precioFinal = fare.quote(datos.TAR_BAS_FRE, datos.ID_TIP_PER, 'ADULTO').total;
+            const precioFinal = fare.quote(datos.TAR_BAS_FRE, datos.ID_TIP_PER, 'ADULTO', undefined, datos.REC_PERS_ASI).total;
             const idBoleto = generarCodigo('R');
             const codigoQr = generarQr(idBoleto, idHoja, datos.ID_ASI);
 

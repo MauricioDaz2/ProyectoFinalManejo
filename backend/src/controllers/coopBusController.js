@@ -148,8 +148,8 @@ async function crearAsientos(gestor, idBus, piso1, piso2, plantilla = null) {
             const celdas = Array.isArray(p.celdas) ? p.celdas : [];
             for (const celda of celdas) {
                 const tipoCelda = codigo(celda.tipoCelda || celda.rol);
-                if (['ASIENTO', 'NORMAL', 'VIP', 'DISCAPACIDAD'].includes(tipoCelda)) {
-                    let idTipo = codigo(celda.idTipo);
+                if (['ASIENTO', 'NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(tipoCelda)) {
+                    let idTipo = tipoCelda === 'PERSONALIZADO' ? TIPO_ASIENTO_NORMAL : codigo(celda.idTipo);
                     if (!idTipo) {
                         if (tipoCelda === 'VIP') idTipo = 'TIP02';
                         else if (tipoCelda === 'DISCAPACIDAD') idTipo = 'TIP03';
@@ -158,7 +158,8 @@ async function crearAsientos(gestor, idBus, piso1, piso2, plantilla = null) {
                     const fila = Number.isInteger(Number(celda.fila)) ? Number(celda.fila) : null;
                     const col = Number.isInteger(Number(celda.col)) ? Number(celda.col) : null;
                     const ubicacion = texto(celda.ubicacion).toUpperCase() || (col !== null ? ubicacionPorColumna(col) : 'VENTANA');
-                    asientos.push({ piso: numPiso, idTipo, fila, col, ubicacion });
+                    asientos.push({ piso: numPiso, idTipo, fila, col, ubicacion,
+                        recargo: tipoCelda === 'PERSONALIZADO' ? celda.costo : null });
                 }
             }
         }
@@ -191,9 +192,11 @@ async function crearAsientos(gestor, idBus, piso1, piso2, plantilla = null) {
             req.input('fila', sql.Int, asiento.fila)
                .input('col', sql.Int, asiento.col)
                .input('ubi', sql.VarChar(15), asiento.ubicacion || null);
+            const custom = asiento.recargo != null;
+            if (custom) req.input('recargo', sql.Decimal(10, 2), asiento.recargo);
             await req.query(`
-                INSERT INTO dbo.ASIENTOS_BUS (ID_ASI, PIS_ASI, ID_BUS_PER, ID_TIP_PER, FIL_ASI, COL_ASI, UBI_ASI)
-                VALUES (@id, @piso, @bus, @tipo, @fila, @col, @ubi)
+                INSERT INTO dbo.ASIENTOS_BUS (ID_ASI, PIS_ASI, ID_BUS_PER, ID_TIP_PER, FIL_ASI, COL_ASI, UBI_ASI${custom ? ', REC_PERS_ASI' : ''})
+                VALUES (@id, @piso, @bus, @tipo, @fila, @col, @ubi${custom ? ', @recargo' : ''})
             `);
         } else {
             await req.query(`
@@ -235,7 +238,7 @@ function contarAsientosDePlantilla(plantilla) {
     for (const p of plantilla.pisos) {
         const numPiso = Number(p.piso) === 2 ? 2 : 1;
         const celdas = Array.isArray(p.celdas) ? p.celdas : [];
-        const totalPiso = celdas.filter((c) => ['ASIENTO', 'NORMAL', 'VIP', 'DISCAPACIDAD'].includes(codigo(c.tipoCelda || c.rol))).length;
+        const totalPiso = celdas.filter((c) => ['ASIENTO', 'NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(codigo(c.tipoCelda || c.rol))).length;
         if (numPiso === 2) p2 += totalPiso;
         else p1 += totalPiso;
     }
@@ -268,6 +271,7 @@ function normalizarBus(body, id = null) {
 }
 
 function validarBus(datos) {
+    if (!validarAsientosPersonalizados(datos.PLANTILLA)) return 'Revisa el nombre, el costo y el icono del asiento personalizado.';
     if (datos.ID_BUS && !CODIGO_RE.test(datos.ID_BUS)) {
         return 'El código del bus debe tener entre 1 y 5 caracteres, usando letras, números, guion o guion bajo.';
     }
@@ -303,6 +307,12 @@ function validarBus(datos) {
         return 'Un bus de un solo piso no puede tener asientos en planta alta.';
     }
     return null;
+}
+
+function validarAsientosPersonalizados(plantilla) {
+    const { validCustomSeat } = require('../services/busTemplates');
+    return !plantilla || plantilla.pisos.every(piso =>
+        Array.isArray(piso?.celdas) && piso.celdas.every(celda => celda && validCustomSeat(celda)));
 }
 
 async function placaDuplicada(pool, datos, idActual = null) {
@@ -696,7 +706,7 @@ async function guardarPlantillaAsientos(req, res) {
 
     const plantilla = normalizarPlantilla(req.body?.PLANTILLA ?? req.body?.plantilla);
     const modelo = texto(req.body?.MOD_PLA_BUS || plantilla?.modelo || 'PERSONALIZADA').slice(0, 30);
-    if (!plantilla) {
+    if (!plantilla || !validarAsientosPersonalizados(plantilla)) {
         return res.status(400).json({ success: false, message: 'La plantilla de estructura de asientos no es válida.' });
     }
 

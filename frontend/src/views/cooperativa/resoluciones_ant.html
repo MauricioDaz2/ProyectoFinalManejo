@@ -11,7 +11,6 @@
   <script src="../../js/panel_layout.js" defer></script>
   <script src="../../js/date_picker.js" defer></script>
   <script src="../../js/coop_resoluciones.js" defer></script>
-  <script src="../../js/coop_asignacion.js" defer></script>
   <script src="../../js/coop_rotacion.js" defer></script>
   <link rel="stylesheet" href="../../assets/mi_perfil.css">
   <script src="../../js/mi_perfil.js" defer></script>
@@ -43,150 +42,20 @@
 
         <div id="avisoGlobal"></div>
 
-        <details id="coopAssignment" class="panel assignment-panel" hidden>
-          <summary class="assignment-summary">
-            <span class="assignment-summary-icon" aria-hidden="true">📅</span>
-            <span class="assignment-summary-copy">
-              <strong>Programar salidas con chofer y controlador</strong>
-              <span>Elige una frecuencia, horario y asigna bus, chofer y controlador sin cruces.</span>
-            </span>
-            <span class="assignment-summary-chevron" aria-hidden="true">▾</span>
-          </summary>
-
-          <div class="assignment-body">
-            <p id="assignmentHelp" class="assignment-help">Selecciona personal activo de tu cooperativa. Se comprobarán horarios laborales y reservas personales.</p>
-            <div id="assignmentStatus" class="assignment-status" role="status"></div>
-
-            <details id="singleAssignment">
-              <summary>Viaje extra / feriado (1 a 1)</summary>
-              <form id="assignmentForm">
-                <div class="form-grid">
-                  <div class="field"><label for="assignmentBus">Bus</label><select id="assignmentBus" required></select></div>
-                  <div class="field"><label for="assignmentRoute">Frecuencia</label><select id="assignmentRoute" required></select></div>
-                  <div class="field"><label for="assignmentDriver">Chofer</label><select id="assignmentDriver" required></select></div>
-                  <div class="field"><label for="assignmentController">Controlador</label><select id="assignmentController" required></select></div>
-                  <div class="field"><label for="assignmentStart">Salida (Ecuador continental)</label><input id="assignmentStart" type="datetime-local" data-calendar-picker required></div>
-                  <div class="field"><label for="assignmentEnd">Llegada prevista (Ecuador continental)</label><input id="assignmentEnd" type="datetime-local" data-calendar-picker required></div>
-                </div>
-                <div class="assignment-actions mt-2">
-                  <button class="btn btn-primary" id="assignmentSubmit" type="submit">Guardar salida</button>
-                </div>
-              </form>
-            </details>
-
-            <details id="groupAssignment" hidden>
-              <summary>Programaci?n por grupos y fechas</summary>
-              <form id="groupEdit" class="assignment-step">
-                <h3>Administrar grupos</h3>
-                <div class="form-grid">
-                  <label>Tipo<select id="groupType"><option value="BUS">Buses</option><option value="FRECUENCIA">Frecuencias</option></select></label>
-                  <label>Grupo<select id="groupEditId"></select></label>
-                  <label>Nombre<input id="groupName" maxlength="80" required></label>
-                  <label>Miembros<select id="groupMembers" multiple size="6" required></select></label>
-                </div>
-                <button class="btn btn-primary" type="submit">Guardar grupo</button>
-                <button class="btn btn-secondary" id="groupDelete" type="button">Eliminar grupo</button>
-              </form>
-              <form id="groupGenerate" class="assignment-step">
-                <h3>Generar salidas</h3>
-                <div class="form-grid">
-                  <label>Grupo de buses<select id="groupBus" required></select></label>
-                  <label>Grupo de frecuencias<select id="groupFrequency" required></select></label>
-                  <label>Desde<input id="groupStart" type="date" required></label>
-                  <label>Hasta<input id="groupEnd" type="date" required></label>
-                  <label>Duraci?n por viaje (minutos)<input id="groupDuration" type="number" min="1" max="1440" required></label>
-                </div>
-                <div id="groupCrew"></div>
-                <p>Se usa la hora de salida de cada frecuencia. Las unidades rotan a diario.</p>
-                <button class="btn btn-primary" type="submit">Generar salidas del rango</button>
-              </form>
-              <p id="groupStatus" role="status"></p>
-            </details>
-            <form id="batchForm" hidden>
-              <div class="assignment-step">
-                <div class="assignment-step-head">
-                  <span class="step-badge">Paso 1</span>
-                  <h3>Frecuencia y horario</h3>
-                </div>
-                <div class="form-grid batch-meta-grid">
-                  <div class="field span-2">
-                    <label for="batchFrequency">Frecuencia <span class="req">*</span></label>
-                    <select id="batchFrequency" required></select>
-                  </div>
-                  <div class="field">
-                    <label for="batchStart">Salida (Ecuador continental) <span class="req">*</span></label>
-                    <input id="batchStart" type="datetime-local" data-calendar-picker required>
-                  </div>
-                  <div class="field">
-                    <label for="batchEnd">Llegada prevista (Ecuador continental) <span class="req">*</span></label>
-                    <input id="batchEnd" type="datetime-local" data-calendar-picker required>
-                  </div>
-                  <div class="field batch-category-field">
-                    <label for="batchCategory">Categoría operativa</label>
-                    <output id="batchCategory" class="category-pill">—</output>
-                  </div>
-                </div>
-                <div class="assignment-step-bar">
-                  <span class="muted" id="batchSummary">Consulta la disponibilidad para cargar buses y tripulación.</span>
-                  <button class="btn btn-secondary" type="button" id="batchCheck">Consultar disponibilidad</button>
-                </div>
-              </div>
-
-              <div class="assignment-step">
-                <div class="assignment-step-head">
-                  <span class="step-badge">Paso 2</span>
-                  <h3>Asignación de unidades y tripulación</h3>
-                  <div class="spacer"></div>
-                  <button class="btn btn-secondary btn-sm" type="button" id="batchAdd">+ Agregar fila</button>
-                </div>
-                <div class="table-wrap batch-table-wrap">
-                  <table class="data-table batch-table" aria-label="Filas del lote de hojas de ruta">
-                    <thead>
-                      <tr>
-                        <th style="width:42px">#</th>
-                        <th>Bus</th>
-                        <th>Chofer</th>
-                        <th>Controlador</th>
-                        <th>Observación</th>
-                        <th style="width:92px"></th>
-                      </tr>
-                    </thead>
-                    <tbody id="batchRows"></tbody>
-                  </table>
-                </div>
-                <p id="batchConflicts" class="batch-conflicts" role="status"></p>
-                <div class="assignment-actions">
-                  <button class="btn btn-primary" id="batchSubmit" type="submit">Confirmar lote</button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </details>
-
-        <section class="stat-grid stat-grid-4 mt-3" id="statsFrecuencias" aria-label="Resumen de operación">
+        <section class="stat-grid mt-3" id="statsFrecuencias" aria-label="Resumen de operación">
           <article class="stat-card"><div class="stat-icon">⇄</div><div class="stat-copy"><div class="stat-label">Frecuencias</div><div class="stat-value">—</div></div></article>
           <article class="stat-card"><div class="stat-icon">✓</div><div class="stat-copy"><div class="stat-label">Vigentes / activas</div><div class="stat-value">—</div></div></article>
           <article class="stat-card"><div class="stat-icon">⏸</div><div class="stat-copy"><div class="stat-label">Suspendidas</div><div class="stat-value">—</div></div></article>
-          <article class="stat-card stat-card-action" id="cardHojasProgramadas" role="button" tabindex="0" title="Ver listado de hojas programadas">
-            <div class="stat-icon">▤</div>
-            <div class="stat-copy">
-              <div class="stat-label">Hojas programadas</div>
-              <div class="stat-value">—</div>
-              <div class="stat-hint">Ver listado →</div>
-            </div>
-          </article>
         </section>
 
         <div class="tabs mt-3" role="tablist" aria-label="Vistas de operación">
           <button class="tab active" type="button" role="tab" id="tabFrecuencias" data-vista="frecuencias" aria-selected="true" aria-controls="panelFrecuencias">
             Frecuencias
           </button>
-          <button class="tab" type="button" role="tab" id="tabHojas" data-vista="hojas" aria-selected="false" aria-controls="panelHojas">
-            Hojas programadas <span class="tab-count" id="badgeTotalHojas">0</span>
-          </button>
           <button class="tab" type="button" role="tab" id="tabRotacion" data-vista="rotacion" aria-selected="false" aria-controls="panelRotacion">
             Hoja de ruta y frecuencias
           </button>
+          <button class="tab" type="button" role="tab" id="tabGrupos" aria-selected="false" aria-controls="panelGrupos">Grupos</button>
         </div>
 
         <section id="panelFrecuencias" class="tab-panel" role="tabpanel" aria-labelledby="tabFrecuencias">
@@ -219,53 +88,12 @@
                     <th>Resolución ANT</th>
                     <th>Vigencia</th>
                     <th>Categoría</th>
-                    <th>Hojas</th>
                     <th>Estado</th>
                     <th class="text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="tablaFrecuencias">
-                  <tr class="loading-row"><td colspan="8"><span class="spinner"></span>Cargando frecuencias…</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </section>
-
-        <section id="panelHojas" class="tab-panel" role="tabpanel" aria-labelledby="tabHojas" hidden>
-          <section class="panel">
-            <div class="panel-toolbar">
-              <label class="sr-only" for="filtroFrecuenciaHoja">Filtrar por frecuencia</label>
-              <select class="filter-select" id="filtroFrecuenciaHoja">
-                <option value="">Todas las frecuencias</option>
-              </select>
-              <label class="sr-only" for="filtroEstadoHoja">Filtrar por estado de viaje</label>
-              <select class="filter-select" id="filtroEstadoHoja">
-                <option value="">Todos los estados</option>
-                <option value="PROGRAMADA">Programadas</option>
-                <option value="EN CURSO">En curso</option>
-                <option value="FINALIZADA">Finalizadas</option>
-                <option value="CANCELADA">Canceladas</option>
-              </select>
-              <div class="spacer"></div>
-              <span class="muted" id="contadorHojas">—</span>
-              <button class="btn btn-primary btn-sm" type="button" id="btnAbrirProgramacion">+ Programar salida</button>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table freq-table" aria-label="Hojas de ruta programadas">
-                <thead>
-                  <tr>
-                    <th>Ruta</th>
-                    <th>Fecha y horario</th>
-                    <th>Bus</th>
-                    <th>Tripulación</th>
-                    <th>Ocupación</th>
-                    <th>Estado</th>
-                    <th class="text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody id="tablaHojas">
-                  <tr class="loading-row"><td colspan="8"><span class="spinner"></span>Cargando hojas programadas…</td></tr>
+                  <tr class="loading-row"><td colspan="7"><span class="spinner"></span>Cargando frecuencias…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -276,8 +104,11 @@
           <section class="panel rotacion-panel" id="rotacionApp">
             <div class="panel-toolbar">
               <div>
-                <h3 class="rotacion-titulo">Hoja de ruta y frecuencias · <span id="rotacionGrupoNombre">Grupo 1</span></h3>
-                <p class="muted">Rotación diaria de 4 buses entre dos salidas y dos paradas. Cada bus aparece una sola vez por fecha.</p>
+                <h3 class="rotacion-titulo">Hoja de ruta y frecuencias<span id="rotacionGrupoNombre"></span></h3>
+                <div id="rotacionFiltroGrupo" hidden>
+                  <label for="rotacionGrupoVisible">Hoja del grupo</label>
+                  <select id="rotacionGrupoVisible" class="filter-select"></select>
+                </div>
               </div>
             </div>
             <div class="table-wrap rotacion-wrap">
@@ -285,8 +116,13 @@
             </div>
 
             <div class="rotacion-unidades">
-              <h4>Unidades del grupo</h4>
+              <h4 id="rotacionTituloUnidades">Unidades de la hoja general</h4>
               <ul id="rotacionUnidades"></ul>
+              <div id="rotacionAgregarUnidad" hidden>
+                <label for="rotacionUnidadDisponible">Bus disponible de la cooperativa</label>
+                <select id="rotacionUnidadDisponible" class="filter-select"></select>
+                <button id="rotacionAgregarBus" type="button" class="btn btn-secondary btn-sm">Añadir al grupo</button>
+              </div>
             </div>
 
             <div class="rotacion-acciones">
@@ -294,6 +130,7 @@
               <button class="btn btn-secondary" type="button" id="rotacionBtnGrupo">Grupo</button>
               <button class="btn btn-primary" type="button" id="rotacionBtnGenerar">Generar Bus</button>
               <button class="btn btn-primary" type="button" id="rotacionBtnGuardar">Guardar</button>
+              <button class="btn btn-primary" type="button" id="rotacionBtnPublicar">Publicar salidas</button>
             </div>
 
             <div id="rotacionAviso" class="rotacion-aviso" role="status" aria-live="polite" hidden></div>
@@ -306,18 +143,19 @@
             </form>
 
             <form id="rotacionFormGrupo" class="rotacion-form rotacion-form-grupo" hidden>
-              <div class="rotacion-campo">
+              <div class="rotacion-campo" id="rotacionSelectorGrupo">
                 <label for="rotacionSelectGrupo">Grupo activo</label>
                 <select id="rotacionSelectGrupo"></select>
               </div>
-              <div class="rotacion-campo">
+              <div class="rotacion-campo" id="rotacionCamposGrupo">
                 <label for="rotacionNombreGrupo">Nombre</label>
                 <input type="text" id="rotacionNombreGrupo" maxlength="40">
               </div>
-              <div class="rotacion-campo"><label for="rotacionBus1">Bus número 1</label><input type="text" id="rotacionBus1" maxlength="10" inputmode="numeric" required></div>
-              <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><input type="text" id="rotacionBus2" maxlength="10" inputmode="numeric" required></div>
-              <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><input type="text" id="rotacionBus3" maxlength="10" inputmode="numeric" required></div>
-              <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><input type="text" id="rotacionBus4" maxlength="10" inputmode="numeric" required></div>
+              <div class="rotacion-campo"><label for="rotacionBus1">Bus número 1</label><select id="rotacionBus1" required></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><select id="rotacionBus2" required></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><select id="rotacionBus3"></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><select id="rotacionBus4"></select></div>
+              <label class="rotacion-campo" id="rotacionCamposFrecuencias">Frecuencias del grupo<select id="rotacionFrecuenciasGrupo" multiple size="5"></select></label>
               <div class="rotacion-form-acciones">
                 <button class="btn btn-secondary btn-sm" type="button" id="rotacionNuevoGrupo">+ Nuevo grupo</button>
                 <button class="btn btn-primary btn-sm" type="submit">Guardar grupo</button>
@@ -326,6 +164,7 @@
             </form>
           </section>
         </section>
+        <section id="panelGrupos" class="tab-panel" role="tabpanel" aria-labelledby="tabGrupos" hidden></section>
       </main>
     </div>
   </div>
