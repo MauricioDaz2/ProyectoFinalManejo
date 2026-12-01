@@ -26,6 +26,22 @@ async function updateCrew(db, id, owner, body) {
             THROW 51701, 'Los dos choferes deben ser distintos.', 1;`);
 }
 
+async function readCrew(db, owner, id, lock = false) {
+    if (typeof id !== 'string' || !/^[A-Z0-9_-]{1,5}$/.test(id)) throw fail(400, 'Código de bus inválido.');
+    const { recordset: [bus] } = await company(db, owner).input('bus', sql.VarChar(5), id)
+        .query(`SELECT ID_BUS,NUM_BUS,ID_CHO_1,ID_CHO_2,ID_CON_DEF
+            FROM dbo.BUSES ${lock ? 'WITH (UPDLOCK)' : ''}
+            WHERE ID_BUS=@bus AND ID_COP_PER=@company`);
+    if (!bus) throw fail(404, 'Bus no disponible.');
+    return bus;
+}
+
+async function getCrew(user, id) {
+    const db = await conectarBD();
+    const bus = await readCrew(db, user.cooperativaId, id);
+    return { bus, personal: await staff(db, user.cooperativaId) };
+}
+
 function validCustomSeat(cell) {
     if (String(cell?.tipoCelda || cell?.rol).toUpperCase() !== 'PERSONALIZADO') return true;
     const { nombre, costo, icono } = cell;
@@ -100,16 +116,15 @@ async function assignCrew(user, id, body) {
     const tx = new sql.Transaction(db);
     await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
-        const bus = await company(tx, user.cooperativaId).input('bus', sql.VarChar(5), id)
-            .query('SELECT ID_BUS FROM dbo.BUSES WITH (UPDLOCK) WHERE ID_BUS=@bus AND ID_COP_PER=@company');
-        if (!bus.recordset.length) throw fail(404, 'Bus no disponible.');
+        await readCrew(tx, user.cooperativaId, id, true);
         await updateCrew(tx, id, user.cooperativaId, body);
+        const bus = await readCrew(tx, user.cooperativaId, id);
         await tx.commit();
-        return {};
+        return { bus };
     } catch (error) {
         await tx.rollback().catch(() => {});
         if (error.number === 51701) throw fail(400, 'Los dos choferes deben ser distintos.');
         throw error;
     }
 }
-module.exports = { updateCrew, assignCrew, handle, list, save, remove, validCustomSeat };
+module.exports = { updateCrew, getCrew, assignCrew, handle, list, save, remove, validCustomSeat };

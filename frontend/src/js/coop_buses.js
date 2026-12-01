@@ -537,15 +537,22 @@
 
   const formTripulacion = document.getElementById('formTripulacionBus');
   const camposTripulacion = document.getElementById('camposTripulacionBus');
+  let solicitudTripulacion = 0;
+  let guardandoTripulacion = false;
 
   async function abrirTripulacion(id, accion) {
-    const bus = buses.find(item => item.ID_BUS === id);
-    if (!bus || !formTripulacion) return;
+    if (!id || !formTripulacion || guardandoTripulacion) return;
+    const solicitud = ++solicitudTripulacion;
+    delete formTripulacion.dataset.bus;
+    const button = formTripulacion.querySelector('[type=submit]');
+    button.disabled = true;
     const esChofer = accion === 'chofer';
     const campos = esChofer ? { ID_CHO_1: 'Chofer principal', ID_CHO_2: 'Chofer suplente' }
       : { ID_CON_DEF: 'Controlador' };
     try {
-      const { personal } = await App.api('/coop/plantillas-bus');
+      const { bus, personal } = await App.api('/coop/buses/' + encodeURIComponent(id) + '/tripulacion');
+      if (solicitud !== solicitudTripulacion) return;
+      if (bus.ID_BUS !== id) throw new Error('La respuesta no corresponde a la unidad seleccionada.');
       const opciones = personal.filter(item => item.ID_ROL_PER === (esChofer ? 'R006' : 'R004'));
       camposTripulacion.replaceChildren();
       for (const [campo, titulo] of Object.entries(campos)) {
@@ -567,26 +574,34 @@
       document.getElementById('tituloTripulacionBus').textContent = 'Tripulación de la unidad ' + bus.NUM_BUS;
       App.abrirModal('modalTripulacionBus');
     } catch (error) {
-      App.aviso(error.message, 'error');
+      if (solicitud === solicitudTripulacion) App.aviso(error.message, 'error');
+    } finally {
+      if (solicitud === solicitudTripulacion) button.disabled = !formTripulacion.dataset.bus;
     }
   }
 
   formTripulacion?.addEventListener('submit', async event => {
     event.preventDefault();
+    const id = formTripulacion.dataset.bus;
+    if (!id || guardandoTripulacion) return;
     const button = formTripulacion.querySelector('[type=submit]');
     const body = Object.fromEntries([...camposTripulacion.querySelectorAll('select')]
       .filter(select => select.value !== select.dataset.original)
       .map(select => [select.name, select.value || null]));
+    guardandoTripulacion = true;
     App.textoBoton(button, 'Guardando…');
     try {
       if (Object.keys(body).length) {
-        await App.api('/coop/buses/' + encodeURIComponent(formTripulacion.dataset.bus) + '/tripulacion', { method: 'PUT', body });
+        const { bus } = await App.api('/coop/buses/' + encodeURIComponent(id) + '/tripulacion', { method: 'PUT', body });
+        if (bus.ID_BUS !== id) throw new Error('No se pudo confirmar la unidad de la asignación.');
         await cargar();
+        App.aviso('Tripulación guardada para la unidad ' + bus.NUM_BUS + '.', 'success');
       }
       App.cerrarModal('modalTripulacionBus');
     } catch (error) {
       App.aviso(error.message, 'error');
     } finally {
+      guardandoTripulacion = false;
       App.restaurarBoton(button);
     }
   });
