@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../../assets/passenger_modern.css">
   <link rel="stylesheet" href="../../assets/seat_plan.css">
   <script src="../../js/seat_plan.js" defer></script>
+  <script src="../../js/ecuador_validation.js" defer></script>
   <script src="../../js/usuario_asientos.js" defer></script>
   <link rel="stylesheet" href="../../assets/mi_perfil.css">
   <script src="../../js/mi_perfil.js" defer></script>
@@ -111,6 +112,7 @@
 
           <div class="reservation-actions" style="margin-top: 20px;">
             <button class="usuario-button" type="submit" id="btnSubmitAccion">Enviar reserva a revisión</button>
+            <p id="reservationError" class="usuario-status error" role="alert" hidden></p>
             <button id="cancelReservation" class="usuario-button usuario-button-secondary" type="button">Cancelar selección</button>
           </div>
         </form>

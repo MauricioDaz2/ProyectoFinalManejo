@@ -81,7 +81,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
       if (q.startsWith('SELECT DATEADD(minute,5')) return result([{deadline:new Date(Date.now()+300000)}]);
       if (q.startsWith('SELECT TOP 1 ID_BOL FROM BOLETOS')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()));
       if (q.startsWith('SELECT ID_ASI_PER AS asiento')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({asiento:b.ID_ASI_PER,boleto:b.ID_BOL,vence:b.FEC_EXP_RES_UTC})));
-      if (q.startsWith('SELECT ID_BOL AS ticket')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({ticket:b.ID_BOL})));
+      if (q.startsWith('SELECT ID_BOL AS ticket')) return result(s.tickets.filter(b => b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.EST_BOL==='RESERVADO' && b.FEC_EXP_RES_UTC>Date.now()).map(b=>({ticket:b.ID_BOL,asiento:b.ID_ASI_PER})));
       if (q.startsWith('SELECT PRE_FIN_BOL')) return result(s.tickets.filter(b => b.ID_BOL===p.id && b.ID_USU_FIN===p.owner && b.ID_HOJ_PER===p.sheet && b.ID_ASI_PER===p.seat && !b.COM_PAG_URL && b.FEC_EXP_RES_UTC>Date.now()));
       if (q.startsWith('SELECT ID_USU,ID_ROL_PER')) return result();
       if (q.startsWith('UPDATE dbo.BOLETOS SET NOM_PAS_BOL')) {
@@ -246,7 +246,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   form.set('idHoja','H0001');
   form.set('idBoletos',JSON.stringify(ids));
   form.set('metodoPago','DEPOSITO');
-  form.set('pasajeros',JSON.stringify(['A0001','A0002'].map((asiento,i)=>({asiento,nombre:'Pasajero '+i,documento:'extranjero',cedula:'TEST0'+i,tipo:i?'NINO':'ADULTO'}))));
+  form.set('pasajeros',JSON.stringify(['A0001','A0002'].map((asiento,i)=>({asiento,nombre:'Pasajero '+i,documento:'extranjero',cedula:'TEST0'+i,tipo:i?'NINO':'ADULTO'})).reverse()));
   form.set('comprobante',new Blob(['incorrecto'],{type:'application/pdf'}),'prueba.pdf');
   assert.equal((await api('/usuario/reservas','PAS01','POST',form)).status,400);
   form.set('comprobante',new Blob(['%PDF-1.4\n%%EOF'],{type:'application/pdf'}),'prueba.pdf');

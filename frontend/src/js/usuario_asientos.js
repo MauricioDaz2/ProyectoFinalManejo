@@ -19,6 +19,7 @@ const reservationForm = document.querySelector('#reservationForm');
 const qrResult = document.querySelector('#qrResult');
 const metodoPagoInput = document.querySelector('#metodoPago');
 const bancoOrigenInput = document.querySelector('#bancoOrigen');
+const reservationError = document.querySelector('#reservationError');
 const comprobanteInput = document.querySelector('#comprobante');
 const cancelReservation = document.querySelector('#cancelReservation');
 const btnSubmitAccion = document.querySelector('#btnSubmitAccion');
@@ -156,7 +157,7 @@ const renderTabs = (floors) => {
 
 function renderPassengerTypes() {
     passengerTypesContainer.innerHTML = selectedSeats.map(seat => `
-        <fieldset class="usuario-field">
+        <fieldset class="usuario-field" data-asiento="${escapeHtml(seat.ID_ASI)}">
           <legend>Pasajero del asiento ${escapeHtml(etiquetaVisibleAsiento(seat))} · ${escapeHtml(seat.NOM_TIP || 'NORMAL')} (base ${Number(viajeActual?.tarifaBase || seat.PRE_TIP || 5).toFixed(2)} + recargo ${Number(seat.RECARGO_TIP || 0).toFixed(2)} = $${Number(seat.PRE_TIP || 5).toFixed(2)})</legend>
           <label>Nombre completo <input name="nombre" maxlength="100" required></label>
           <label>Tipo de documento <select name="documento"><option value="cedula">Cédula ecuatoriana</option><option value="extranjero">Documento extranjero</option></select></label>
@@ -273,10 +274,32 @@ holdButton.addEventListener('click', async () => {
 reservationForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !boletosRetenidos.length || timerExpiraMs <= Date.now()) return;
-    const passengers = Array.from(passengerTypesContainer.querySelectorAll('fieldset'), (group, index) => ({
-        asiento: selectedSeats[index].ID_ASI, nombre: group.elements.nombre.value.trim(),
-        documento: group.elements.documento.value, cedula: group.elements.cedula.value.trim(), tipo: group.elements.tipo.value
+    reservationError.hidden = true;
+    const groups = [...passengerTypesContainer.querySelectorAll('fieldset[data-asiento]')];
+    const passengers = groups.map(group => ({
+        asiento: group.dataset.asiento, nombre: group.elements.namedItem('nombre').value.trim(),
+        documento: group.elements.namedItem('documento').value,
+        cedula: group.elements.namedItem('cedula').value.trim().toUpperCase(),
+        tipo: group.elements.namedItem('tipo').value
     }));
+    const showReservationError = message => {
+        reservationError.textContent = message;
+        reservationError.hidden = false;
+    };
+    const documents = new Set();
+    for (const [index, person] of passengers.entries()) {
+        const seat = selectedSeats.find(item => item.ID_ASI === person.asiento);
+        const label = seat ? etiquetaVisibleAsiento(seat) : person.asiento;
+        const valido = person.documento === 'cedula' ? window.EcuadorValidation.cedula(person.cedula)
+            : /^[A-Z0-9]{5,10}$/.test(person.cedula);
+        if (!person.nombre || !valido || documents.has(person.cedula)) {
+            showReservationError(`Asiento ${label}. ${!person.nombre ? 'Ingresa el nombre del pasajero.'
+                : !valido ? 'Revisa el tipo y el número de documento.' : 'El documento ya se usó en otro asiento.'}`);
+            groups[index].elements.namedItem(!person.nombre ? 'nombre' : 'cedula').focus();
+            return;
+        }
+        documents.add(person.cedula);
+    }
     const values = new FormData();
     values.set('idHoja', idHoja);
     values.set('idBoletos', JSON.stringify(boletosRetenidos));
@@ -292,7 +315,7 @@ reservationForm.addEventListener('submit', async event => {
         qrResult.hidden = false;
         qrResult.textContent = result.message;
     } catch (error) {
-        showError(error.message);
+        showReservationError(error.message);
     } finally {
         busy = btnSubmitAccion.disabled = cancelReservation.disabled = false;
     }

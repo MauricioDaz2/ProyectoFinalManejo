@@ -459,14 +459,15 @@ const subirComprobanteTransferencia = async (req, res) => {
         await transaccion.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
         await cc.lock(transaccion);
         const group = await transaccion.request().input('owner', sql.VarChar(10), req.auth.id)
-            .input('sheet', sql.VarChar(5), sheet).query(`SELECT ID_BOL AS ticket FROM dbo.BOLETOS WITH (UPDLOCK,HOLDLOCK)
+            .input('sheet', sql.VarChar(5), sheet).query(`SELECT ID_BOL AS ticket, ID_ASI_PER AS asiento FROM dbo.BOLETOS WITH (UPDLOCK,HOLDLOCK)
                 WHERE ID_USU_FIN=@owner AND ID_HOJ_PER=@sheet AND EST_BOL='RESERVADO'
                   AND FEC_EXP_RES_UTC>SYSUTCDATETIME() AND COM_PAG_URL IS NULL`);
         if (group.recordset.length !== ids.length || group.recordset.some(row => !ids.includes(row.ticket))) {
             throw checkout.fail(409, 'La selección venció o cambió. Actualiza los asientos.');
         }
+        const personasPorBoleto = checkout.matchPassengers(ids, group.recordset, rows);
         for (const [index, id] of ids.entries()) {
-            const person = rows[index];
+            const person = personasPorBoleto[index];
             const request = transaccion.request().input('id', sql.VarChar(5),id).input('owner', sql.VarChar(10), req.auth.id)
                 .input('sheet', sql.VarChar(5), sheet).input('seat', sql.VarChar(5), person.asiento);
             const seat = (await request.query(`SELECT PRE_FIN_BOL FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK)
