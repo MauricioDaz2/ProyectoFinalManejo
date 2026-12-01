@@ -43,6 +43,30 @@ body.coop-dashboard[data-coop-operaciones] {
     border-radius: 14px;
 }
 
+.coop-dashboard[data-coop-operaciones] .page-head {
+    padding: clamp(1.125rem, 3vw, 2rem);
+    background: #fff;
+    border: 1px solid var(--panel-tint-strong);
+    border-left: 5px solid var(--admin-primary);
+    border-radius: var(--panel-radius);
+    margin-bottom: 1.25rem;
+}
+
+.coop-dashboard[data-coop-operaciones] .data-table thead th {
+    color: var(--panel-accent);
+    background: var(--panel-tint);
+}
+
+.coop-dashboard[data-coop-operaciones] .scanner-form .btn-success {
+    color: #fff;
+    background: var(--admin-primary);
+    border-color: var(--admin-primary);
+}
+
+.coop-dashboard[data-coop-operaciones] .scanner-form .btn-success:hover {
+    background: var(--admin-primary-dark);
+}
+
 .coop-dashboard[data-coop-operaciones] .sale-grid > div {
     min-width: 0;
 }
