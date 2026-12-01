@@ -55,6 +55,7 @@ async function quote(db, h) {
     }
     const available = Boolean(origin?.COMERCIAL && origin.NOMBRE.length <= 20 && destinations.length && price > 0);
     return { id: h.ID_HOJ, origen: origin?.NOMBRE, destinos: destinations, precio: price, disponible: available,
+        viaje: { bus: h.NUM_BUS, placa: h.PLA_BUS, origen: h.CIU_ORI_FRE, destino: h.CIU_DES_FRE, salida: h.SALIDA_PLAN_UTC },
         conParadas: route.length > 2, plantilla, asientos: result.recordsets[1].map(seat => ({ ...seat, precio: (Number(price) || 0) + Number(seat.REC_PERS_ASI || 0) })) };
 }
 

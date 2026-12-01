@@ -32,7 +32,7 @@
   $('workNav').classList.remove('is-expanded');$('workMenu').setAttribute('aria-expanded','false');
  }
  function refrescarPanelOperativo(){
-  if(panelActual==='venta')loadSale();
+  if(panelActual==='venta'&&!sendingSale)loadSale();
   if(panelActual==='finanzas')loadFinance();
  }
  let quote, seat, financeTrip, sendingSale=false, sendingExpense=false;
@@ -153,27 +153,44 @@
  }
  async function loadSale(){
   const version=++saleSequence;
+  const requestedTrip=selected;
+  const mismoViaje=quote?.id===selected;
+  const asientoPrevio=mismoViaje?seat:null;
+  const destinoPrevio=mismoViaje?$('workSaleDestination').value:'';
+  const destinoTiempoPrevio=mismoViaje?$('workTimedDestination').value:'';
+  if(!mismoViaje){
+   $('workCash').value='';
+   $('workTimedCash').value='';
+   if(role==='R006')$('workSaleTrip').textContent='';
+  }
   saleForm().disabled=true;quote=null;seat=null;
   $('workCustomFare').value='';
   $('workCustomFare').disabled=true;
   $('workCustomFareLabel').hidden=true;
   $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   try{
-   const data=await request('/operacion/venta'+(selected?'?hoja='+encodeURIComponent(selected):''));
-   if(version!==saleSequence)return;
+   const data=await request('/operacion/venta'+(requestedTrip?'?hoja='+encodeURIComponent(requestedTrip):''));
+   if(version!==saleSequence||requestedTrip!==selected)return;
    quote=data;
+   const asientoActual=quote.asientos.find(a=>a.ID_ASI===asientoPrevio&&a.libre);
+   seat=asientoActual?.ID_ASI||null;
    $('workSaleOrigin').value=quote.origen||'';
    $('workSaleDestination').replaceChildren(...quote.destinos.map(p=>{
     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
    }));
+   if(quote.destinos.some(p=>String(p.ORDEN)===destinoPrevio))$('workSaleDestination').value=destinoPrevio;
    if(role==='R006'){
+    const h=quote.viaje;
+    $('workSaleTrip').textContent=h?`${h.origen} → ${h.destino} · Unidad ${h.bus}${h.placa?' ('+h.placa+')':''}${h.salida?' · '+date(h.salida):''}`:'';
     $('workTimedFields').hidden=!timedMode();
     $('workSale').hidden=timedMode();
     $('workTimedDestination').replaceChildren(...quote.destinos.map(p=>{
      const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
     }));
+    if(quote.destinos.some(p=>String(p.ORDEN)===destinoTiempoPrevio))$('workTimedDestination').value=destinoTiempoPrevio;
    }
-   $('workTotal').value=quote.precio==null?'':usd(quote.precio);
+   const precio=asientoActual?.precio??quote.precio;
+   $('workTotal').value=precio==null?'':usd(precio);
    renderSaleSeats(quote);
    const hasFreeSeat=quote.asientos.some(a=>a.libre);
    $('workSaleReason').textContent=!quote.disponible?(quote.motivo||'La parada actual o la tarifa no permite vender.'):

@@ -22,7 +22,9 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
   let data;if(url.endsWith('/auth/me'))data={usuario:{rolId:actualRole,nombre:'Nombre del usuario',cooperativaId:company}};
   else if(url.includes('/public/cooperativas/'))data=published||{cooperativa:{ID_COP:company,NOM_COP:'Empresa publicada',LOG_URL_COP:'/api/imagen/logo'},contenido:{portada:'/api/imagen/portada',principal:'#602080',secundario:'#a03070'}};
   else if(url.endsWith('/jornada'))data={viajes:empty?[]:[trip],historial:[],dependencias:missing?['010 pendiente']:[]};
-  else if(url==='http://localhost:3000/api/operacion/venta?hoja=H0001')data={id:trip.id,destinos:[],asientos:[],precio:null,disponible:false,motivo:'La venta se habilita cuando este viaje está en curso.'};
+  else if(url==='http://localhost:3000/api/operacion/venta?hoja=H0001')data={id:trip.id,
+   viaje:{...trip,bus:'44',placa:'PRUEBA'},destinos:[],asientos:[],precio:7.25,disponible:false,
+   motivo:'La venta se habilita cuando este viaje está en curso.'};
   else if(url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas')data={vendidos:1,abordados:0,ingresos:5,gastos:0,saldo:5,registros:[]};
   else if(url.endsWith('/eventos')){const body=JSON.parse(options.body);if(body.tipo==='INICIO'){trip.estado='EN CURSO';trip.movimiento=body.mantenerEnOrigen?'DETENIDO':'TRANSITO';}if(body.tipo==='CONTINUAR')trip.movimiento='TRANSITO';if(body.tipo==='LLEGADA'){trip.movimiento='DETENIDO';trip.parada++;}if(body.tipo==='FIN')trip.estado='FINALIZADO';data={message:'Operación confirmada.'};}
   else if(url.endsWith('/H0001'))data=detail;else throw Error('URL inesperada '+url);
@@ -40,6 +42,8 @@ test('chofer y controlador consultan venta y finanzas con un solo prefijo de API
   assert.ok(ui.calls.some(call=>call.url==='http://localhost:3000/api/operacion/venta?hoja=H0001'));
   assert.match(ui.get('workSaleReason').textContent,/viaje está en curso/);
   assert.equal(ui.get('workSaleFields').disabled,true);
+  assert.match(ui.get('workTotal').value,/7[,.]25/);
+  if(role==='R006')assert.match(ui.get('workSaleTrip').textContent,/Unidad 44 \(PRUEBA\)/);
   ui.all.find(n=>n.dataset.section==='finanzas').events.click();await tick();
   assert.ok(ui.calls.some(call=>call.url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas'));
   assert.match(ui.get('workFinanceTotals').textContent,/Vendidos: 1/);
