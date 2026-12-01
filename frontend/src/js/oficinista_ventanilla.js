@@ -47,6 +47,7 @@
   let hojas = [];
   let hojaSeleccionada = null;
   let asientos = [];
+  let solicitudAsientos = 0;
   let asientoSeleccionado = null;
   let pasajero = null;
   let ultimoBoletoEmitido = null;
@@ -121,7 +122,7 @@
     const tarifaBase = Number(hoja.TAR_BAS_FRE) > 0 ? Number(hoja.TAR_BAS_FRE) : 5.00;
 
     return `
-      <tr ${seleccionada ? 'style="background:var(--panel-tint);"' : ''}>
+      <tr ${seleccionada ? 'class="selected-departure"' : ''}>
         <td>
           <div class="cell-route">
             <span>${App.escapar(hoja.CIU_ORI_FRE)}</span>
@@ -229,6 +230,8 @@
   }
 
   async function cargarAsientos(hoja) {
+    const solicitud = ++solicitudAsientos;
+    asientos = [];
     panelAsientos.hidden = false;
     const hora = hoja.HORA_SAL_FRE ? String(hoja.HORA_SAL_FRE).slice(0, 5) : '08:00';
     const tarifa = Number(hoja.TAR_BAS_FRE) > 0 ? Number(hoja.TAR_BAS_FRE) : 5.00;
@@ -238,9 +241,11 @@
 
     try {
       const datos = await App.api(`/oficinista/hojas/${encodeURIComponent(hoja.ID_HOJ)}/asientos`);
+      if (solicitud !== solicitudAsientos || hojaSeleccionada?.ID_HOJ !== hoja.ID_HOJ) return;
       renderAsientos(datos);
       marcarAsientoSeleccionado();
     } catch (error) {
+      if (solicitud !== solicitudAsientos || hojaSeleccionada?.ID_HOJ !== hoja.ID_HOJ) return;
       App.aviso(error.message, 'error');
       mapaAsientos.innerHTML = `<div class="empty-state"><div class="empty-icon">!</div><h3>No se pudieron cargar los asientos</h3><p>${App.escapar(error.message)}</p></div>`;
     }
@@ -339,7 +344,7 @@
     pasajeroSeleccionado.innerHTML = `
       <div class="passenger-card">
         <div class="passenger-avatar" aria-hidden="true">${App.escapar(iniciales)}</div>
-        <div style="flex:1;min-width:0;">
+        <div class="sale-passenger-summary">
           <strong>${App.escapar(`${pasajero.NOM_USU || ''} ${pasajero.APE_USU || ''}`.trim())}</strong>
           <span>Cédula ${App.escapar(pasajero.COR_USU || pasajero.ID_USU || '—')}${pasajero.TEL_USU ? ` · ${App.escapar(pasajero.TEL_USU)}` : ''}</span>
         </div>

@@ -134,7 +134,7 @@
 
     const comprobanteHtml = tieneComprobante
       ? `<button class="btn btn-secondary btn-sm" type="button" data-ver-comprobante="${App.escapar(boleto.ID_BOL)}">Ver comprobante</button>
-         ${boleto.BAN_ORI_BOL ? `<div class="muted" style="font-size:12px;margin-top:4px;">Banco: ${App.escapar(boleto.BAN_ORI_BOL)}</div>` : ''}`
+         ${boleto.BAN_ORI_BOL ? `<div class="muted payment-bank">Banco: ${App.escapar(boleto.BAN_ORI_BOL)}</div>` : ''}`
       : '<span class="muted">Sin archivo adjunto aún</span>';
 
     return `
@@ -240,8 +240,8 @@
       ${url ? (
         esPdf
           ? `<div class="notice info"><span aria-hidden="true">📄</span><span>El comprobante es un documento PDF. <a href="${App.escapar(url)}" target="_blank" rel="noopener">Abrir PDF en nueva pestaña</a></span></div>`
-          : `<div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
-               <img id="imagenComprobanteModal" src="${App.escapar(url)}" alt="Comprobante de transferencia" style="max-width:100%;max-height:380px;border-radius:8px;object-fit:contain;">
+          : `<div class="payment-proof">
+               <img id="imagenComprobanteModal" src="${App.escapar(url)}" alt="Comprobante de transferencia">
                <div class="mt-1"><a href="${App.escapar(url)}" target="_blank" rel="noopener">Abrir imagen original en nueva pestaña</a></div>
              </div>`
       ) : '<div class="notice warning"><span aria-hidden="true">!</span><span>El pasajero aún no ha subido el archivo del comprobante.</span></div>'}

@@ -54,3 +54,48 @@ body.coop-dashboard[data-coop-operaciones] {
 .coop-dashboard[data-coop-operaciones] .seat.occupied {
     cursor: default;
 }
+
+[data-coop-operaciones] .panel-toolbar h2,
+[data-coop-operaciones] .sale-grid h2 {
+    font-size: 1rem;
+}
+
+[data-coop-operaciones] .sale-passenger-heading {
+    margin-block: 1.25rem .625rem;
+}
+
+[data-coop-operaciones] .sale-passenger-summary {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-coop-operaciones] .selected-departure {
+    background: var(--panel-tint);
+}
+
+[data-coop-operaciones] .payment-proof {
+    padding: .75rem;
+    text-align: center;
+    background: var(--panel-tint);
+    border: 1px solid var(--panel-tint-strong);
+    border-radius: var(--panel-radius-sm);
+}
+
+[data-coop-operaciones] .payment-proof img {
+    max-width: 100%;
+    max-height: 24rem;
+    object-fit: contain;
+    border-radius: var(--panel-radius-sm);
+}
+
+[data-coop-operaciones] .payment-bank {
+    margin-top: .25rem;
+    font-size: .75rem;
+}
+
+[data-coop-operaciones] .scanner-video {
+    width: 100%;
+    min-height: 13rem;
+    background: var(--panel-accent);
+    border-radius: var(--panel-radius);
+}
