@@ -1,5 +1,3 @@
-const { cedula } = require('../../../frontend/src/js/ecuador_validation');
-
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const categories = new Set(['ADULTO', 'NINO', 'ADULTO_MAYOR', 'DISCAPACIDAD']);
 
@@ -11,7 +9,7 @@ function passengers(rows) {
         const nombre = typeof row?.nombre === 'string' ? row.nombre.trim() : '';
         const id = typeof row?.cedula === 'string' ? row.cedula.trim().toUpperCase() : '';
         if (!nombre || nombre.length > 100) throw fail(400, 'Indica el nombre de cada pasajero.');
-        const valid = row.documento === 'cedula' ? cedula(id) : row.documento === 'extranjero' && /^[A-Z0-9]{5,10}$/.test(id);
+        const valid = row.documento === 'cedula' ? /^\d{10}$/.test(id) : row.documento === 'extranjero' && /^[A-Z0-9]{5,10}$/.test(id);
         if (!valid) throw fail(400, 'Ingresa una identificación válida para cada pasajero.');
         if (documents.has(id)) throw fail(400, 'Cada pasajero debe tener su propia identificación. Revisa los documentos repetidos.');
         if (!categories.has(row.tipo)) throw fail(400, 'Categoría inválida.');

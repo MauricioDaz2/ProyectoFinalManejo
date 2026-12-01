@@ -310,13 +310,11 @@ reservationForm.addEventListener('submit', async event => {
         const label = seat ? etiquetaVisibleAsiento(seat) : person.asiento;
         const esCedula = person.documento === 'cedula';
         const formatoValido = esCedula ? /^\d{10}$/.test(person.cedula) : /^[A-Z0-9]{5,10}$/.test(person.cedula);
-        const valido = formatoValido && (!esCedula || window.EcuadorValidation.cedula(person.cedula));
-        if (!person.nombre || !valido || documents.has(person.cedula)) {
+        if (!person.nombre || !formatoValido || documents.has(person.cedula)) {
             let mensaje = 'El documento ya se usó en otro asiento.';
             if (!person.nombre) mensaje = 'Ingresa el nombre del pasajero.';
             else if (!formatoValido) mensaje = esCedula ? 'La cédula ecuatoriana debe tener 10 dígitos.'
                 : 'El documento extranjero debe tener entre 5 y 10 letras o números.';
-            else if (!valido) mensaje = 'El número no supera la validación de cédula ecuatoriana. Compáralo con el documento del pasajero.';
             showReservationError(`Asiento ${label}. ${mensaje}`);
             groups[index].elements.namedItem(!person.nombre ? 'nombre' : 'cedula').focus();
             return;

@@ -5,12 +5,18 @@ const adult = {asiento:'A001', nombre:'Persona de prueba', documento:'extranjero
 
 test('los viajeros tienen asiento, documento válido, nombre y categoría independientes', () => {
     assert.equal(passengers([adult])[0].cedula, 'GUEST01');
-    for (const changes of [{nombre:' '}, {cedula:'x'}, {documento:'cedula',cedula:'0000000000'}, {tipo:'OTRA'}, {asiento:''}]) {
+    for (const changes of [{nombre:' '}, {cedula:'x'}, {documento:'cedula',cedula:'123456789'}, {tipo:'OTRA'}, {asiento:''}]) {
         assert.throws(() => passengers([{...adult, ...changes}]), {status:400});
     }
     assert.throws(() => passengers([adult, {...adult,asiento:'A002'}]), {status:400});
     assert.throws(() => passengers([adult, {...adult,cedula:'GUEST02'}]), {status:400});
     assert.equal(passengers([adult, {...adult, asiento:'A002', cedula:'GUEST02', tipo:'NINO'}]).length, 2);
+});
+
+test('la compra web admite cédulas de diez dígitos sin aplicar el dígito de control', () => {
+    const rows = [{...adult, documento:'cedula', cedula:'1234567890'},
+        {...adult, asiento:'A002', documento:'cedula', cedula:'1234567891'}];
+    assert.deepEqual(passengers(rows).map(row=>row.cedula), ['1234567890','1234567891']);
 });
 
 test('el comprobante requiere una firma admitida', () => {
