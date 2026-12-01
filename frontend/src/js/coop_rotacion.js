@@ -272,10 +272,31 @@
     return plan;
   }
 
+  function frecuenciasSinGrupo(estado, frecuencias, gruposBD = []) {
+    const vinculadas = new Set([
+      ...estado.grupos.flatMap(grupo => grupo.frecuencias || []),
+      ...gruposBD.flatMap(grupo => [grupo.ID_FRE_PER, ...(grupo.TIPO === 'FRECUENCIA' ? grupo.miembros || [] : [])])
+    ].filter(id => typeof id === 'string').map(id => id.trim().toUpperCase()));
+    return frecuencias.filter(f => !vinculadas.has(f.ID_FRE.trim().toUpperCase()));
+  }
+
+  function reservasDeFecha(estado, frecuencias, gruposBD, viajesActivos, fecha) {
+    const reservas = [];
+    for (const hoja of [estado.general, ...estado.grupos].filter(Boolean)) {
+      const rutas = hoja === estado.general ? frecuenciasSinGrupo(estado, frecuencias, gruposBD)
+        : (hoja.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
+      const turno = planificarTurnos(hoja, rutas, viajesActivos)[fecha];
+      turno?.reservas.slice(0, 2).forEach((id, indice) => reservas.push({
+        id, origen: `Parada ${indice + 1} · ${hoja === estado.general ? 'Hoja general' : hoja.nombre}`
+      }));
+    }
+    return reservas;
+  }
+
   const CoopRotacion = {
     FILAS, rotar, esFechaIso, diasEntre, sumarDias, formatoCorto, esColumnaCompleta,
     validarBuses, estadoInicial, sanearEstado, grupoActivo, sugerirFecha, agregarFecha,
-    generar, guardarGrupo, claveAlmacen, cargar, guardar, planificarTurnos
+    generar, guardarGrupo, claveAlmacen, cargar, guardar, planificarTurnos, reservasDeFecha
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CoopRotacion;
@@ -309,7 +330,7 @@
     if (usarCatalogo) estado.general ||= { id: 'general', buses: [], fechas: [], asignaciones: {} };
     let flota = new Map();
     let frecuencias = [];
-    let vinculadasEnBD = new Set();
+    let gruposBD = [];
     let viajesActivos = [];
     let vistaIndividual = false;
     const hojaActual = () => usarCatalogo && !vistaIndividual ? estado.general : grupoActivo(estado);
@@ -353,11 +374,7 @@
 
     function frecuenciasDeLaVista(grupo) {
       if (vistaIndividual) return (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
-      const vinculadasLocalmente = new Set(estado.grupos.flatMap(g => g.frecuencias || []).map(id => id.trim().toUpperCase()));
-      return frecuencias.filter(f => {
-        const id = f.ID_FRE.trim().toUpperCase();
-        return !vinculadasLocalmente.has(id) && !vinculadasEnBD.has(id);
-      });
+      return frecuenciasSinGrupo(estado, frecuencias, gruposBD);
     }
 
     function render() {
@@ -548,9 +565,7 @@
         const [catalogo, datos] = await Promise.all([global.App.api('/coop/frecuencias'), global.App.api('/coop/grupos-programacion')]);
         if (version !== solicitud) return;
         frecuencias = (catalogo.frecuencias || []).filter(f => String(f.EST_RES) === '1');
-        vinculadasEnBD = new Set((datos.grupos || []).flatMap(grupo => [
-          grupo.ID_FRE_PER, ...(grupo.TIPO === 'FRECUENCIA' ? grupo.miembros || [] : [])
-        ]).filter(id => typeof id === 'string').map(id => id.trim().toUpperCase()));
+        gruposBD = datos.grupos || [];
         viajesActivos = datos.enCurso || [];
         flota = new Map((datos.flota || []).map(bus => [bus.ID_BUS, bus]));
         for (const grupo of estado.grupos) {

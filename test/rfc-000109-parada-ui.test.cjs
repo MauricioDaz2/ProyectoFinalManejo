@@ -63,7 +63,7 @@ function createDom() {
   };
 }
 
-async function mountCoopParada({ buses = null, fail = false } = {}) {
+async function mountCoopParada({ buses = null, fail = false, hoja } = {}) {
   const dom = createDom();
   const calls = [];
   const state = {
@@ -76,7 +76,9 @@ async function mountCoopParada({ buses = null, fail = false } = {}) {
 
   const windowObj = {
     API_BASE_URL: 'http://localhost:3000/api',
-    TransportSession: { ready: Promise.resolve({ rolId: 'R002', cooperativaId: 'C001', nombre: 'Coop Demo' }) }
+    TransportSession: { ready: Promise.resolve({ rolId: 'R002', cooperativaId: 'C001', nombre: 'Coop Demo' }) },
+    CoopRotacion: require('../frontend/src/js/coop_rotacion.js'),
+    localStorage: { getItem: clave => clave === 'coop_rotacion_v1_C001' && hoja ? JSON.stringify(hoja) : null }
   };
 
   const script = fs.readFileSync('frontend/src/js/coop_parada.js', 'utf8');
@@ -98,6 +100,10 @@ async function mountCoopParada({ buses = null, fail = false } = {}) {
       if (route === '/coop/parada/flota') {
         return { ok: true, status: 200, json: async () => ({ success: true, buses: state.buses }) };
       }
+      if (route === '/coop/frecuencias') return { ok: true, status: 200, json: async () => ({ success: true, frecuencias: [] }) };
+      if (route === '/coop/grupos-programacion') return { ok: true, status: 200, json: async () => ({
+        success: true, enCurso: [{ ID_BUS: 'B02', desde: '2026-12-01T17:00:00Z' }]
+      }) };
       if (route === '/coop/hojas-ruta') {
         return { ok: true, status: 200, json: async () => ({ success: true, hojas: [{ ID_HOJ: 'H01', CIU_ORI_FRE: 'Quito', CIU_DES_FRE: 'Ambato' }] }) };
       }
@@ -116,6 +122,25 @@ async function mountCoopParada({ buses = null, fail = false } = {}) {
   await new Promise((r) => setTimeout(r, 20));
   return { ...dom, calls };
 }
+
+test('Parada de buses incluye las reservas de la fecha sin duplicar la flota ni habilitar reemplazo en viaje', async () => {
+  const hoja = { version: 1, grupoActivo: 'G1', grupos: [{
+    id: 'G1', nombre: 'UTA', buses: ['B02', 'B01'], fechas: ['2026-12-02'],
+    asignaciones: { '2026-12-02': [0, 1] }
+  }] };
+  const ui = await mountCoopParada({ hoja });
+  ui.get('fechaParada').value = '2026-12-02';
+  await ui.get('fechaParada').events.change();
+  const tabla = ui.get('tablaParada').innerHTML;
+  assert.match(tabla, /Parada 1 · UTA/);
+  assert.match(tabla, /Viaje en curso/);
+  assert.doesNotMatch(tabla, /data-asignar="B02"/);
+  assert.equal(ui.get('metricEnParada').textContent, '2');
+  ui.get('fechaParada').value = '2026-12-03';
+  await ui.get('fechaParada').events.change();
+  assert.doesNotMatch(ui.get('tablaParada').innerHTML, /Parada 1 · UTA/);
+  assert.equal(ui.get('metricEnParada').textContent, '1');
+});
 
 test('panel admin excluye parada_buses y server redirige la antigua URL admin', () => {
   assert.equal(fs.existsSync('frontend/src/views/admin/parada_buses.html'), false);
