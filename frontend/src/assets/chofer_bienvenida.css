@@ -25,6 +25,7 @@ h1,h2,h3,p{overflow-wrap:anywhere}h2{font-size:20px;line-height:1.3;margin:0 0 1
     display: block;
 }
 
+.work-seat-scroll,
 .work-seats.work-seat-layout > .work-seat-scroll {
     overflow-x: auto;
     padding: 0 0 1rem;

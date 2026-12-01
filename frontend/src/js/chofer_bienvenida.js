@@ -45,6 +45,34 @@
  }
  function renderSaleSeats({asientos,plantilla}){
   const map=$('workSaleSeats');
+  if (typeof SeatPlan !== 'undefined') {
+   for (const floor of new Set(asientos.map(item => item.PIS_ASI))) {
+    const seats = asientos.filter(item => item.PIS_ASI === floor).map((item, i) => ({
+     ...item, ETIQUETA: String(floor) + String(i + 1).padStart(2, '0'),
+     ESTADO_ASIENTO: item.libre ? 'LIBRE' : 'OCUPADO'
+    }));
+    const plan = element('div');
+    plan.className = 'work-seat-scroll';
+    plan.innerHTML = SeatPlan.render(plantilla, floor, seats, (item, cell) =>
+     SeatPlan.button(item, 'data-sale-seat', item.libre, false, cell));
+    map.append(element('h3', 'Piso ' + floor), plan);
+   }
+   for (const button of map.querySelectorAll('[data-sale-seat]')) {
+    button.addEventListener('click', () => {
+     const item = asientos.find(candidate => candidate.ID_ASI === button.dataset.saleSeat);
+     if (!item?.libre) return;
+     seat = item.ID_ASI;
+     for (const option of map.querySelectorAll('[data-sale-seat]')) {
+      const selected = option === button;
+      option.setAttribute('aria-pressed', String(selected));
+      option.classList.toggle('selected', selected);
+     }
+     $('workTotal').value = usd(item.precio ?? quote.precio);
+     showChange();
+    });
+   }
+   return;
+  }
   for(const floor of new Set(asientos.map(a=>a.PIS_ASI))){
    const seats=asientos.filter(a=>a.PIS_ASI===floor);
    const layout=plantilla?.pisos.find(p=>Number(p?.piso)===Number(floor));
@@ -122,10 +150,10 @@
   try{
    const trips=await request('/operacion/jornada');
    const current=trips.viajes.find(h=>normalized(h.estado)==='EN CURSO');
-   const h=current||[...trips.viajes,...trips.historial].find(h=>h.id===selected);
+   const h=[...trips.viajes,...trips.historial].find(h=>h.id===selected)||current;
    if(!h)throw new Error('Selecciona un viaje para consultar su reporte.');
    const data=await request(`/operacion/hojas/${h.id}/finanzas`);
-   financeTrip=current?.id;$('workFinanceStatus').textContent=`Viaje ${h.id} · ${h.origen} → ${h.destino}`;
+   financeTrip=current?.id===h.id?h.id:null;$('workFinanceStatus').textContent=`Viaje ${h.id} · ${h.origen} → ${h.destino}`;
    $('workFinanceTotals').textContent=`Vendidos: ${data.vendidos} · Abordados: ${data.abordados} · Ingresos: ${usd(data.ingresos)} · Gastos: ${usd(data.gastos)} · Saldo: ${usd(data.saldo)}`;
    for(const g of data.registros)$('workExpenses').append(element('li',`${g.CATEGORIA} · ${usd(g.MONTO)}${g.DETALLE?' · '+g.DETALLE:''}`));
    expenseForm().disabled=!financeTrip;

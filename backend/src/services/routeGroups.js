@@ -18,7 +18,6 @@ const groupId=id=>{
 };
 
 async function list(user){
-    requireEnabled();
     trips.canAssign(user);
     const db=await conectarBD();
     const {recordsets:[groups,buses,frequencies,flota]}=await query(db,user).query(`
@@ -37,7 +36,6 @@ async function list(user){
 }
 
 async function edit(user,body){
-    requireEnabled();
     return trips.transaction(async db=>{
         await cc.lock(db);
         await trips.verifyScheduler(db,user);

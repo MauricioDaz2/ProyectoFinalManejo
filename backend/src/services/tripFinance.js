@@ -40,7 +40,7 @@ async function quote(db, h) {
         SELECT F.TAR_BAS_FRE, ${schema.plantilla ? 'B.PLANTILLA_JSON' : 'NULL AS PLANTILLA_JSON'}
         FROM dbo.HOJAS_RUTAS H JOIN dbo.FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
         JOIN dbo.BUSES B ON B.ID_BUS=${cc.effectiveBus()} WHERE H.ID_HOJ=@hoja;
-        SELECT A.ID_ASI,A.PIS_ASI,A.REC_PERS_ASI,${coordinates},S.NOM_TIP,S.PRE_TIP,
+        SELECT A.ID_ASI,A.PIS_ASI,A.ID_TIP_PER,A.REC_PERS_ASI,${coordinates},S.NOM_TIP,S.PRE_TIP,
                CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.BOLETOS T WHERE T.ID_HOJ_PER=@hoja AND T.ID_ASI_PER=A.ID_ASI AND ${cc.activeTicket}) THEN 0 ELSE 1 END) AS libre
         FROM dbo.HOJAS_RUTAS H JOIN dbo.ASIENTOS_BUS A ON A.ID_BUS_PER=${cc.effectiveBus()}
         LEFT JOIN dbo.TIPOS_ASIENTOS S ON S.ID_TIP=A.ID_TIP_PER

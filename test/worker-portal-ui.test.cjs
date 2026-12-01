@@ -22,6 +22,8 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
   let data;if(url.endsWith('/auth/me'))data={usuario:{rolId:actualRole,nombre:'Nombre del usuario',cooperativaId:company}};
   else if(url.includes('/public/cooperativas/'))data=published||{cooperativa:{ID_COP:company,NOM_COP:'Empresa publicada',LOG_URL_COP:'/api/imagen/logo'},contenido:{portada:'/api/imagen/portada',principal:'#602080',secundario:'#a03070'}};
   else if(url.endsWith('/jornada'))data={viajes:empty?[]:[trip],historial:[],dependencias:missing?['010 pendiente']:[]};
+  else if(url==='http://localhost:3000/api/operacion/venta')data={id:trip.id,origen:trip.origen,destinos:[],asientos:[],precio:5,disponible:false};
+  else if(url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas')data={vendidos:1,abordados:0,ingresos:5,gastos:0,saldo:5,registros:[]};
   else if(url.endsWith('/eventos')){const body=JSON.parse(options.body);if(body.tipo==='INICIO'){trip.estado='EN CURSO';trip.movimiento='TRANSITO';}if(body.tipo==='LLEGADA'){trip.movimiento='DETENIDO';trip.parada++;}if(body.tipo==='FIN')trip.estado='FINALIZADO';data={message:'Operación confirmada.'};}
   else if(url.endsWith('/H0001'))data=detail;else throw Error('URL inesperada '+url);
   return {ok:true,status:200,json:async()=>({success:true,...structuredClone(data)})};
@@ -31,6 +33,16 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
  vm.runInNewContext(fs.readFileSync('frontend/src/js/chofer_bienvenida.js','utf8'),{document,window,navigator,location,fetch,URL,AbortSignal,crypto,Intl,Date,Html5Qrcode:Scanner,setInterval:()=>1,clearInterval(){}});
  return {get,all,calls,changes,navigator,window,location,listeners,decode:text=>decode(text),cameraStops:()=>cameraStops};
 }
+test('chofer y controlador consultan venta y finanzas con un solo prefijo de API',async()=>{
+ for(const role of ['R006','R004']){
+  const ui=setup(role);await tick();
+  ui.all.find(n=>n.dataset.section==='venta').events.click();await tick();
+  assert.ok(ui.calls.some(call=>call.url==='http://localhost:3000/api/operacion/venta'));
+  ui.all.find(n=>n.dataset.section==='finanzas').events.click();await tick();
+  assert.ok(ui.calls.some(call=>call.url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas'));
+  assert.match(ui.get('workFinanceTotals').textContent,/Vendidos: 1/);
+ }
+});
 test('chofer carga identidad publicada y opera su viaje sin controles de controlador',async()=>{
  const ui=setup('R006');await tick();assert.equal(ui.get('workRole').textContent,'Portal del Chofer');assert.equal(ui.get('workCompany').textContent,'Empresa publicada');assert.equal(ui.get('workUser').textContent,'Nombre del usuario');assert.equal(ui.changes['--work-primary'],'#602080');assert.match(ui.get('workLogo').src,/\/api\/imagen\/logo$/);
  assert.ok(ui.all.filter(n=>Object.hasOwn(n.dataset,'controller')).every(n=>n.hidden));
