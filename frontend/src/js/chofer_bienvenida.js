@@ -40,7 +40,7 @@
   return {key,body:{...fields,operacion:tokens.get(key)}};
  }
  function showChange(){
-  const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(quote?.precio)*100);
+  const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(quote?.asientos.find(a=>a.ID_ASI===seat)?.precio ?? quote?.precio)*100);
   $('workChange').textContent=!$('workCash').value||!quote?.disponible?'':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
  }
  function renderSaleSeats({asientos,plantilla}){
@@ -56,7 +56,7 @@
     c&&Number.isInteger(Number(c.fila))&&Number(c.fila)>0&&Number(c.fila)<=100&&
     c.col!=null&&Number.isInteger(Number(c.col))&&Number(c.col)>=0&&Number(c.col)<5):[];
    const byPosition=new Map(seats.map((a,index)=>[coordinate(a),index]));
-   const types=new Set(['ASIENTO','NORMAL','VIP','DISCAPACIDAD']);
+   const types=new Set(['ASIENTO','NORMAL','VIP','DISCAPACIDAD','PERSONALIZADO']);
    const positions=new Map(cells.map(c=>[`${Number(c.fila)}:${Number(c.col)}`,normalized(c.tipoCelda||c.rol)]));
    const mapped=positions.size>0&&byPosition.size===seats.length&&seats.every(a=>types.has(positions.get(coordinate(a))));
    const buttons=seats.map((a,index)=>{
@@ -68,6 +68,8 @@
     button.addEventListener('click',()=>{
      for(const item of map.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button));
      seat=a.ID_ASI;
+     $('workTotal').value=usd(a.precio ?? quote.precio);
+     showChange();
     });
     return button;
    });

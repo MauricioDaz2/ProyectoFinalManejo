@@ -78,7 +78,7 @@ const obtenerAsientos = async (req, res) => {
                     SELECT H.ID_HOJ, H.FEC_PRO_HOJ, H.EST_VIA_HOJ,
                            B.ID_BUS, B.NUM_BUS, B.PLA_BUS, B.NUM_PIS, B.IMG_URL_BUS, B.MOD_PLA_BUS, B.PLANTILLA_JSON,
                            F.CIU_ORI_FRE, F.CIU_DES_FRE, F.HORA_SAL_FRE, F.TAR_BAS_FRE,
-                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.FIL_ASI, A.COL_ASI, A.UBI_ASI,
+                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, A.FIL_ASI, A.COL_ASI, A.UBI_ASI,
                            T.NOM_TIP, T.PRE_TIP,
                            CASE
                                WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 'OCUPADO'
@@ -139,7 +139,7 @@ const obtenerAsientos = async (req, res) => {
                 .query(`
                     SELECT H.ID_HOJ, H.FEC_PRO_HOJ, H.EST_VIA_HOJ, B.ID_BUS, B.NUM_BUS, B.NUM_PIS, B.IMG_URL_BUS,
                            ${columns?.tarifa ? 'F.TAR_BAS_FRE,' : ''}
-                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, T.NOM_TIP, T.PRE_TIP,
+                           A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, T.NOM_TIP, T.PRE_TIP,
                            ${layout.plantilla ? 'B.PLANTILLA_JSON,' : ''}
                            ${layout.fila && layout.columna ? 'A.FIL_ASI, A.COL_ASI,' : ''}
                            ${layout.ubicacion ? 'A.UBI_ASI,' : ''}
@@ -195,7 +195,7 @@ const obtenerAsientos = async (req, res) => {
             else contadorP1 += 1;
             const numero = piso === 2 ? contadorP2 : contadorP1;
             const etiqueta = `${piso}${String(numero).padStart(2, '0')}`;
-            const rate = fare.quote(tarifaBase, fila.ID_TIP_PER);
+            const rate = fare.quote(tarifaBase, fila.ID_TIP_PER, undefined, undefined, fila.REC_PERS_ASI);
             const recargo = rate.surcharge;
             const precioCalculado = rate.total;
 
@@ -569,7 +569,7 @@ const reservarAsiento = async (req, res) => {
         idAsientos.forEach((id, index) => solicitudAsientos.input(`idAsiento${index}`, sql.VarChar(5), id));
 
         const asiento = await solicitudAsientos.query(`
-            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, A.ID_TIP_PER, T.PRE_TIP, T.NOM_TIP
+            SELECT H.ID_HOJ, F.CIU_ORI_FRE, F.CIU_DES_FRE, A.ID_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, T.PRE_TIP, T.NOM_TIP
                    ${tieneTarifaFrecuencia ? ', F.TAR_BAS_FRE, A.PIS_ASI' : ''}
             FROM HOJAS_RUTAS H WITH (UPDLOCK, HOLDLOCK)
             INNER JOIN FRECUENCIAS F ON F.ID_FRE = H.ID_FRE_PER
@@ -608,7 +608,7 @@ const reservarAsiento = async (req, res) => {
 
         for (let index = 0; index < idAsientos.length; index += 1) {
             const datos = asiento.recordset.find((fila) => fila.ID_ASI === idAsientos[index]);
-            const precioFinal = fare.quote(datos.TAR_BAS_FRE, datos.ID_TIP_PER, 'ADULTO').total;
+            const precioFinal = fare.quote(datos.TAR_BAS_FRE, datos.ID_TIP_PER, 'ADULTO', undefined, datos.REC_PERS_ASI).total;
             const idBoleto = generarCodigo('R');
             const codigoQr = generarQr(idBoleto, idHoja, datos.ID_ASI);
 

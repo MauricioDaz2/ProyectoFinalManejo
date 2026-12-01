@@ -234,7 +234,7 @@
     let p1 = 0;
     let p2 = 0;
     for (const p of plantilla.pisos) {
-      const n = (p.celdas || []).filter((c) => ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(c.tipoCelda)).length;
+      const n = (p.celdas || []).filter((c) => ['NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(c.tipoCelda)).length;
       if (Number(p.piso) === 2) p2 += n;
       else p1 += n;
     }
@@ -872,8 +872,8 @@
     let contadorAsiento = 0;
     mapaAsientos.innerHTML = SeatPlan.chassis(pisoObj, celda => {
       const kind = celda.tipoCelda;
-      const content = ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(kind)
-        ? SeatPlan.seatFace(`${numPiso}${String(++contadorAsiento).padStart(2, '0')}`, kind, celda.ubicacion)
+      const content = ['NORMAL', 'VIP', 'DISCAPACIDAD', 'PERSONALIZADO'].includes(kind)
+        ? SeatPlan.seatFace(`${numPiso}${String(++contadorAsiento).padStart(2, '0')}`, kind, celda.ubicacion, celda)
         : SeatPlan.special(kind);
       return `<button class="seat template-cell ${SeatPlan.faceClass(kind)}" type="button"
         data-celda-piso="${numPiso}" data-celda-fila="${Number(celda.fila)}" data-celda-col="${Number(celda.col)}"
@@ -881,6 +881,26 @@
         ${content}</button>`;
     });
   }
+
+  const camposPersonalizado = document.getElementById('asientoPersonalizadoCampos');
+  const nombrePersonalizado = document.getElementById('asientoPersonalizadoNombre');
+  const costoPersonalizado = document.getElementById('asientoPersonalizadoCosto');
+  const iconoPersonalizado = document.getElementById('asientoPersonalizadoIcono');
+  const aplicarPersonalizado = document.getElementById('asientoPersonalizadoAplicar');
+  let celdaPersonalizada;
+
+  aplicarPersonalizado?.addEventListener('click', () => {
+    if (!celdaPersonalizada || !plantillaActiva?.pisos.some(p => p.celdas.includes(celdaPersonalizada))) return;
+    const nombre = nombrePersonalizado.value.trim();
+    const costo = costoPersonalizado.valueAsNumber;
+    if (!nombre || !costoPersonalizado.checkValidity() || !Number.isFinite(costo)) {
+      App.aviso('Indica el nombre y un costo adicional válido, incluido cero.', 'error');
+      return;
+    }
+    Object.assign(celdaPersonalizada, { tipoCelda: 'PERSONALIZADO', idTipo: idTipoPorRol('NORMAL'), nombre, costo, icono: iconoPersonalizado.value });
+    plantillaActiva.modelo = 'PERSONALIZADA';
+    renderDisenadorPlantilla();
+  });
 
   function modificarCeldaPlantilla(piso, fila, col) {
     if (!plantillaActiva) return;
@@ -890,6 +910,17 @@
     const celda = pisoObj.celdas.find((c) => Number(c.fila) === Number(fila) && Number(c.col) === Number(col));
     if (!celda) return;
 
+    if (herramientaActiva === 'PERSONALIZADO') {
+      celdaPersonalizada = celda;
+      nombrePersonalizado.value = celda.nombre || '';
+      costoPersonalizado.value = celda.costo ?? '0';
+      iconoPersonalizado.value = celda.icono || '💺';
+      aplicarPersonalizado.disabled = false;
+      return;
+    }
+    delete celda.nombre;
+    delete celda.costo;
+    delete celda.icono;
     celda.tipoCelda = herramientaActiva;
     celda.ubicacion = ubicacionColumna(Number(col));
     celda.idTipo = ['NORMAL', 'VIP', 'DISCAPACIDAD'].includes(herramientaActiva) ? idTipoPorRol(herramientaActiva) : null;
@@ -1049,6 +1080,9 @@
     const chip = evento.target.closest('[data-tool]');
     if (!chip) return;
     herramientaActiva = chip.dataset.tool;
+    if (camposPersonalizado) camposPersonalizado.hidden = herramientaActiva !== 'PERSONALIZADO';
+    if (aplicarPersonalizado) aplicarPersonalizado.disabled = true;
+    celdaPersonalizada = null;
     herramientasPlantilla.querySelectorAll('[data-tool]').forEach((btn) => {
       btn.classList.toggle('active', btn === chip);
     });

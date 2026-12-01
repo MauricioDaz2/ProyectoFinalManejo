@@ -26,6 +26,14 @@ async function updateCrew(db, id, owner, body) {
             THROW 51701, 'Los dos choferes deben ser distintos.', 1;`);
 }
 
+function validCustomSeat(cell) {
+    if (String(cell?.tipoCelda || cell?.rol).toUpperCase() !== 'PERSONALIZADO') return true;
+    const { nombre, costo, icono } = cell;
+    return typeof nombre === 'string' && nombre.trim().length > 0 && nombre.trim().length <= 40 &&
+        typeof costo === 'number' && /^\d{1,6}(\.\d{1,2})?$/.test(String(costo)) &&
+        ['⭐', '💺', '🪑', '♿'].includes(icono);
+}
+
 function validateTemplate(body) {
     const name = typeof body.NOM_PLA === 'string' ? body.NOM_PLA.trim() : '';
     const layout = body.PLANTILLA;
@@ -37,7 +45,8 @@ function validateTemplate(body) {
         if (!floor || Number(floor.piso) !== i + 1 || !Array.isArray(floor.celdas) || floor.celdas.length > 500) {
             throw fail(400, 'La estructura de los pisos no es válida.');
         }
-        const validSeat = c => ['ASIENTO','NORMAL','VIP','DISCAPACIDAD'].includes(String(c?.tipoCelda || c?.rol).toUpperCase());
+        const validSeat = c => ['ASIENTO','NORMAL','VIP','DISCAPACIDAD','PERSONALIZADO'].includes(String(c?.tipoCelda || c?.rol).toUpperCase());
+        if (floor.celdas.some(c => !validCustomSeat(c))) throw fail(400, 'Revisa el nombre, el costo y el icono del asiento personalizado.');
         const seats = floor.celdas.filter(validSeat).length;
         if (seats < 4 || seats > 60 || floor.celdas.some(c => !c || typeof c !== 'object')) {
             throw fail(400, 'Cada piso debe tener entre 4 y 60 asientos.');
@@ -103,4 +112,4 @@ async function assignCrew(user, id, body) {
         throw error;
     }
 }
-module.exports = { updateCrew, assignCrew, handle, list, save, remove };
+module.exports = { updateCrew, assignCrew, handle, list, save, remove, validCustomSeat };

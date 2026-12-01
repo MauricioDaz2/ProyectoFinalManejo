@@ -399,7 +399,7 @@ async function obtenerMapaAsientosHoja(req, res) {
         const resultado = await pool.request()
             .input('hoja', sql.VarChar(5), idHoja)
             .query(`
-                SELECT A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER,
+                SELECT A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI,
                        ${esquema.TIENE_ASI_ESPACIAL ? 'A.FIL_ASI, A.COL_ASI, A.UBI_ASI,' : ''}
                        T.NOM_TIP, T.PRE_TIP,
                        BOL.ID_BOL, BOL.EST_BOL, BOL.COD_QR_BOL,
@@ -422,7 +422,7 @@ async function obtenerMapaAsientosHoja(req, res) {
             else contadorPiso1 += 1;
             const numero = asiento.PIS_ASI === 2 ? contadorPiso2 : contadorPiso1;
             const ocupado = Boolean(asiento.ID_BOL);
-            const rate = fare.quote(tarifaBase, asiento.ID_TIP_PER);
+            const rate = fare.quote(tarifaBase, asiento.ID_TIP_PER, undefined, undefined, asiento.REC_PERS_ASI);
             const recargoTipo = rate.surcharge;
             const precioAutomatico = rate.total;
 
@@ -703,10 +703,10 @@ async function crearBoletoVentanilla(req, res) {
         await require('../services/workerSchedule').reserve(transaccion, idPasajero, idHoja);
 
         const current = await transaccion.request().input('hoja',sql.VarChar(5),idHoja).input('asiento',sql.VarChar(5),idAsiento).query(`
-            SELECT F.TAR_BAS_FRE,A.ID_TIP_PER FROM HOJAS_RUTAS H JOIN FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
+            SELECT F.TAR_BAS_FRE,A.ID_TIP_PER,A.REC_PERS_ASI FROM HOJAS_RUTAS H JOIN FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
             JOIN ASIENTOS_BUS A ON A.ID_BUS_PER=${cc.effectiveBus()} WHERE H.ID_HOJ=@hoja AND A.ID_ASI=@asiento`);
         const rate = current.recordset[0];
-        const precio = fare.quote(rate?.TAR_BAS_FRE,rate?.ID_TIP_PER,tipoDescuentoTexto).total;
+        const precio = fare.quote(rate?.TAR_BAS_FRE,rate?.ID_TIP_PER,tipoDescuentoTexto,undefined,rate?.REC_PERS_ASI).total;
         fare.confirmQuote(PRE_FIN_BOL,precio);
         const ocupados = await new sql.Request(transaccion)
             .input('asiento', sql.VarChar(5), idAsiento)

@@ -220,6 +220,7 @@
             <button type="button" class="tool-chip active" data-tool="NORMAL"><span class="tool-emoji">💺</span> Asiento Normal</button>
             <button type="button" class="tool-chip" data-tool="VIP"><span class="tool-emoji">⭐</span> Asiento VIP / Cama</button>
             <button type="button" class="tool-chip" data-tool="DISCAPACIDAD"><span class="tool-emoji">♿</span> Discapacidad</button>
+            <button type="button" class="tool-chip" data-tool="PERSONALIZADO">Asiento personalizado</button>
             <button type="button" class="tool-chip" data-tool="PASILLO"><span class="tool-emoji">🚶</span> Pasillo</button>
             <button type="button" class="tool-chip" data-tool="BANO"><span class="tool-emoji">🚻</span> Baño (WC)</button>
             <button type="button" class="tool-chip" data-tool="ESCALERA"><span class="tool-emoji">🪜</span> Escalera</button>
@@ -227,6 +228,15 @@
           </div>
         </div>
 
+        <div id="asientoPersonalizadoCampos" class="form-grid" hidden>
+          <label class="field">Nombre<input id="asientoPersonalizadoNombre" maxlength="40"></label>
+          <label class="field">Costo adicional (USD)<input id="asientoPersonalizadoCosto" type="number" min="0" max="999999.99" step="0.01"></label>
+          <label class="field">Icono<select id="asientoPersonalizadoIcono">
+            <option value="💺">💺 Asiento</option><option value="⭐">⭐ Estrella</option>
+            <option value="🪑">🪑 Silla</option><option value="♿">♿ Accesible</option>
+          </select></label>
+          <button id="asientoPersonalizadoAplicar" type="button" class="btn btn-secondary" disabled>Aplicar a la celda</button>
+        </div>
         <div class="template-catalog">
           <label class="field">Plantillas reutilizables
             <select id="busPlantillaEdicion"><option value="">Nueva plantilla</option></select>
