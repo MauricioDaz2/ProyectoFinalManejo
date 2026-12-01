@@ -147,8 +147,9 @@ test('la vista de cooperativa incluye la pestaña y el módulo', () => {
   const html = fs.readFileSync('frontend/src/views/cooperativa/resoluciones_ant.html', 'utf8');
   assert.match(html, /id="tabRotacion"[^>]*>\s*Hoja de ruta y frecuencias/);
   assert.match(html, /id="panelRotacion"[^>]*hidden/);
-  assert.match(html, /coop_rotacion\.js/);
-  for (const id of ['rotacionBtnFecha', 'rotacionBtnGrupo', 'rotacionBtnGenerar', 'rotacionBtnGuardar']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(html, /coop_grupos_frecuencia\.js/);
+  assert.match(html, /name="frecuencia"/);
+  assert.match(html, /name="buses" multiple/);
   const css = fs.readFileSync('frontend/src/assets/panel_pages.css', 'utf8');
   assert.match(css, /\.rotacion-wrap\s*{[^}]*overflow-x:\s*auto/);
 });

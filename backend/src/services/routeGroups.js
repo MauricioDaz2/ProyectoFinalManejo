@@ -21,13 +21,19 @@ async function list(user){
     requireEnabled();
     trips.canAssign(user);
     const db=await conectarBD();
-    const {recordsets:[groups,buses,frequencies]}=await query(db,user).query(`
-        SELECT ID_GRU,TIPO,NOMBRE FROM dbo.GRUPOS_PROGRAMACION WHERE ID_COP=@empresa ORDER BY NOMBRE;
+    const {recordsets:[groups,buses,frequencies,flota]}=await query(db,user).query(`
+        SELECT ID_GRU,TIPO,NOMBRE,ID_FRE_PER FROM dbo.GRUPOS_PROGRAMACION WHERE ID_COP=@empresa ORDER BY NOMBRE;
         SELECT b.ID_BUS id,g.ID_GRU FROM dbo.GRUPO_BUSES b JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=b.ID_GRU
         WHERE g.ID_COP=@empresa ORDER BY b.ORDEN;
         SELECT f.ID_FRE id,g.ID_GRU FROM dbo.GRUPO_FRECUENCIAS f JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=f.ID_GRU
-        WHERE g.ID_COP=@empresa ORDER BY f.ORDEN;`);
-    return {grupos:groups.map(g=>({...g,miembros:(g.TIPO==='BUS'?buses:frequencies).filter(m=>m.ID_GRU===g.ID_GRU).map(m=>m.id)}))};
+        WHERE g.ID_COP=@empresa ORDER BY f.ORDEN;
+        SELECT b.ID_BUS,b.NUM_BUS,b.PLA_BUS,c.ID_CAT,g.ID_GRU
+        FROM dbo.BUSES b LEFT JOIN dbo.BUS_CATEGORIAS c ON c.ID_BUS=b.ID_BUS
+        LEFT JOIN dbo.GRUPO_BUSES g ON g.ID_BUS=b.ID_BUS
+        WHERE b.ID_COP_PER=@empresa AND UPPER(b.EST_BUS) IN ('ACTIVO','1')
+            AND EXISTS (SELECT 1 FROM dbo.ASIENTOS_BUS a WHERE a.ID_BUS_PER=b.ID_BUS)
+        ORDER BY b.NUM_BUS;`);
+    return {flota,grupos:groups.map(g=>({...g,miembros:(g.TIPO==='BUS'?buses:frequencies).filter(m=>m.ID_GRU===g.ID_GRU).map(m=>m.id)}))};
 }
 
 async function edit(user,body){
@@ -45,6 +51,10 @@ async function edit(user,body){
             return {};
         }
         const {tipo,miembros}=body;
+        const frequency = body.frecuencia ?? null;
+        if (frequency !== null && (tipo !== 'BUS' || typeof frequency !== 'string' || !/^[A-Z0-9_-]{1,5}$/.test(frequency)))
+            throw error('Selecciona una frecuencia válida.');
+        if (frequency !== null && miembros?.length !== 4) throw error('Selecciona cuatro buses distintos.');
         const name=typeof body.nombre==='string'?body.nombre.trim():'';
         if(!Object.hasOwn(tables,tipo)||!name||name.length>80||(prior&&prior.TIPO!==tipo)
             ||!Array.isArray(miembros)||!miembros.length||miembros.length>100
@@ -52,20 +62,33 @@ async function edit(user,body){
             ||new Set(miembros).size!==miembros.length)throw error('Indica un nombre y miembros válidos.');
         const {members,resource,id:column}=tables[tipo];
         const scoped=()=>query(db,user).input('id',sql.Int,id).input('name',sql.NVarChar(80),name)
+            .input('frequency',sql.VarChar(5),frequency)
             .input('tipo',sql.VarChar(12),tipo).input('json',sql.NVarChar(sql.MAX),JSON.stringify(miembros));
         const {recordset:[result]}=await scoped().query(`
             IF (SELECT COUNT(*) FROM OPENJSON(@json) j JOIN dbo.${resource} r ON r.${column}=j.value AND r.ID_COP_PER=@empresa)
                 <> (SELECT COUNT(*) FROM OPENJSON(@json))
                 THROW 51801,'Un miembro no pertenece a tu cooperativa.',1;
+            IF @frequency IS NOT NULL AND NOT EXISTS
+                (SELECT 1 FROM dbo.FRECUENCIAS WHERE ID_FRE=@frequency AND ID_COP_PER=@empresa AND EST_RES='1')
+                THROW 51801,'La frecuencia debe estar activa y pertenecer a tu cooperativa.',1;
+            IF @frequency IS NOT NULL AND EXISTS (
+                SELECT 1 FROM OPENJSON(@json) j
+                JOIN dbo.BUSES b ON b.ID_BUS=j.value
+                JOIN dbo.FRECUENCIAS f ON f.ID_FRE=@frequency
+                WHERE UPPER(b.EST_BUS) NOT IN ('ACTIVO','1')
+                    OR NOT EXISTS (SELECT 1 FROM dbo.ASIENTOS_BUS a WHERE a.ID_BUS_PER=b.ID_BUS)
+                    OR (f.ID_CAT_OP IS NOT NULL AND NOT EXISTS
+                    (SELECT 1 FROM dbo.BUS_CATEGORIAS bc WHERE bc.ID_BUS=b.ID_BUS AND bc.ID_CAT=f.ID_CAT_OP))
+            ) THROW 51801,'El grupo contiene buses inactivos o incompatibles con la frecuencia.',1;
             ${tipo==='BUS'?`IF EXISTS (SELECT 1 FROM dbo.GRUPO_BUSES b JOIN OPENJSON(@json) j ON j.value=b.ID_BUS WHERE @id IS NULL OR b.ID_GRU<>@id)
                 THROW 51801,'Un bus ya pertenece a otro grupo.',1;`:''}
             IF @id IS NULL
             BEGIN
-                INSERT dbo.GRUPOS_PROGRAMACION(ID_COP,TIPO,NOMBRE) VALUES(@empresa,@tipo,@name);
+                INSERT dbo.GRUPOS_PROGRAMACION(ID_COP,TIPO,NOMBRE,ID_FRE_PER) VALUES(@empresa,@tipo,@name,@frequency);
                 SET @id=CONVERT(int,SCOPE_IDENTITY());
             END
             ELSE
-                UPDATE dbo.GRUPOS_PROGRAMACION SET NOMBRE=@name WHERE ID_GRU=@id AND ID_COP=@empresa;
+                UPDATE dbo.GRUPOS_PROGRAMACION SET NOMBRE=@name,ID_FRE_PER=COALESCE(@frequency,ID_FRE_PER) WHERE ID_GRU=@id AND ID_COP=@empresa;
             DELETE dbo.${members} WHERE ID_GRU=@id;
             INSERT dbo.${members}(ID_GRU,${column},ORDEN) SELECT @id,value,CONVERT(int,[key]) FROM OPENJSON(@json);
             SELECT @id id;`);
