@@ -110,7 +110,14 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   const almacen = { getItem: k => datos.get(k), setItem: (k, v) => datos.set(k, v) };
   const frecuencias = [{ ID_FRE: 'F0001', CIU_ORI_FRE: 'LOJA', CIU_DES_FRE: 'CUENCA', HORA_SAL_FRE: '08:00', HORA_LLE_FRE: '11:00', EST_RES: '1' }];
   const flota = [{ ID_BUS: 'B0001', NUM_BUS: '040' }, { ID_BUS: 'B0002', NUM_BUS: '041' }];
-  const api = async path => path.endsWith('/frecuencias') ? { frecuencias } : { flota };
+  const publicadas = [];
+  const api = async (path, options) => {
+    if (path.endsWith('/publicar')) {
+      publicadas.push(...options.body.filas);
+      return { hojas: [{ idHoja: 'H0001' }] };
+    }
+    return path.endsWith('/frecuencias') ? { frecuencias } : { flota };
+  };
   const get = montarUI(almacen, 'CP001', api);
   await tick();
   assert.match(get('rotacionTabla').innerHTML, /LOJA - CUENCA.*08:00/);
@@ -133,6 +140,8 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   get('rotacionFormFecha').events.submit({ preventDefault() {} });
   get('rotacionBtnGenerar').events.click();
   assert.match(get('rotacionTabla').innerHTML, /data-reemplazar-bus="B0001"/);
+  await get('rotacionBtnPublicar').events.click();
+  assert.equal(JSON.stringify(publicadas), JSON.stringify([{ fecha: '2026-12-02', idFre: 'F0001', idBus: 'B0001' }]));
   const recarga = montarUI(almacen, 'CP001', api);
   await tick();
   assert.match(recarga('rotacionTabla').innerHTML, /04\/12/);

@@ -11,9 +11,17 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
  state.expenses={};
  let queue=Promise.resolve();
  class Transaction {async begin(){const before=queue;queue=new Promise(r=>{this.release=r;});await before;this.data=structuredClone(state);}async commit(){state=this.data;this.release();}async rollback(){this.release();}}
+ Transaction.prototype.request=function(){return new Request(this);};
  class Request {
   constructor(db){this.db=db;this.p={};}input(k,type,v){this.p[k]=v;return this;}
   async query(q){const s=this.db instanceof Transaction?this.db.data:state,p=this.p,result=(recordset=[])=>({recordset});
+   if(q.includes('SELECT b.ID_CHO_1,b.ID_CHO_2,b.ID_CON_DEF')){
+    const rows=Object.values(s.sheets).filter(h=>h.RUTA_COP===p.empresa && h.ID_FRE_PER===p.frecuencia && h.FEC_PRO_HOJ===p.fecha);
+    return {recordsets:[p.empresa==='CP001' && p.bus==='BUS01' && p.frecuencia==='F0001'
+     ? [{ID_CHO_1:'DRV01',ID_CON_DEF:'CON01',HORA_SAL_FRE:'07:00',HORA_LLE_FRE:'09:00'}] : [],
+     rows.map(h=>({...h,ID_BUS:h.ID_BUS_PER})),[]]};
+   }
+   if(q.includes('f.FEC_HOR_INI_FRE <= @start'))return result([{ID_FRE:p.id}]);
    if(q.includes('AS OPERACION_INSTALADA'))return result([{OPERACION_INSTALADA:s.installed?1:0}]);
    if(q.includes('AS AGENDA_INSTALADA'))return result([{AGENDA_INSTALADA:s.installed?1:0}]);
    if(q.includes('AS AGENDA_LOCK')){assert.ok(this.db instanceof Transaction);return result([{AGENDA_LOCK:0}]);}
@@ -25,7 +33,7 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
    if(q.startsWith('SELECT B.ID_BUS,B.EST_BUS')){const d=s.users[p.driver],c=s.users[p.controller];return result(p.bus==='BUS01'&&p.frequency==='F0001'&&d&&c?[{...s.sheets.H0001,CHO_EST:d.EST_USU,CHO_ROL:d.ID_ROL_PER,CHO_COP:d.ID_COP_PER,CON_EST:c.EST_USU,CON_ROL:c.ID_ROL_PER,CON_COP:c.ID_COP_PER}]:[]);}
    if(q.startsWith('SELECT H.ID_HOJ FROM dbo.HOJAS_RUTAS'))return result(Object.values(s.sheets).filter(h=>!['FINALIZADO','CANCELADO'].includes(h.EST_VIA_HOJ)&&(h.ID_BUS_PER===p.bus||h.ID_USU_CHO===p.driver||h.ID_USU_CON===p.controller)&&(!h.SALIDA_PLAN_UTC||!h.LLEGADA_PLAN_UTC||new Date(h.SALIDA_PLAN_UTC)<p.end&&new Date(h.LLEGADA_PLAN_UTC)>p.start)));
    if(q.startsWith('SELECT ID_HOJ FROM dbo.HOJAS_RUTAS'))return result(Object.values(s.sheets).map(h=>({ID_HOJ:h.ID_HOJ})));
-   if(q.startsWith('INSERT INTO dbo.HOJAS_RUTAS')){s.sheets[p.id]={...s.sheets.H0001,ID_HOJ:p.id,ID_BUS_PER:p.bus,ID_USU_CHO:p.driver,ID_USU_CON:p.controller,EST_VIA_HOJ:'PROGRAMADO',SALIDA_PLAN_UTC:p.start,LLEGADA_PLAN_UTC:p.end,RECORRIDO_JSON:p.route};return result();}
+   if(q.startsWith('INSERT INTO dbo.HOJAS_RUTAS')){s.sheets[p.id]={...s.sheets.H0001,ID_HOJ:p.id,FEC_PRO_HOJ:p.date,ID_BUS_PER:p.bus,ID_USU_CHO:p.driver,ID_USU_CON:p.controller,EST_VIA_HOJ:'PROGRAMADO',SALIDA_PLAN_UTC:p.start,LLEGADA_PLAN_UTC:p.end,RECORRIDO_JSON:p.route};return result();}
    if(q.includes('SELECT H.*,F.CIU_ORI_FRE'))return result(Object.values(s.sheets).filter(h=>h[q.includes('WHERE H.ID_USU_CHO')?'ID_USU_CHO':'ID_USU_CON']===p.actor&&h.BUS_COP===p.company&&h.RUTA_COP===p.company&&(!p.sheet||h.ID_HOJ===p.sheet)));
    if(q.startsWith('SELECT ORDEN,NOMBRE'))return result();
    if(q.includes("COL_LENGTH('dbo.BUSES','PLANTILLA_JSON')"))return result([{plantilla:1,coordenadas:1}]);
@@ -109,6 +117,20 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   const a=await assign('MAN01');assert.equal(a.status,200,await a.clone().text());
   assert.equal((await assign('ADMIN')).status,409);
   const next=await assign('ADMIN',{salida:body.llegada,llegada:'2026-12-02T16:00:00Z'});assert.equal(next.status,200,await next.clone().text());
+ });
+ await t.test('publicar la matriz crea la hoja compartida y reintentar conserva el mismo identificador',async()=>{
+  const path='/coop/grupos-programacion/publicar';
+  const body={filas:[{fecha:'2026-12-10',idFre:'F0001',idBus:'BUS01'}]};
+  assert.equal((await call(path,'MAN02',body)).status,404);
+  const primera=await call(path,'MAN01',body);
+  assert.equal(primera.status,200,await primera.clone().text());
+  const {hojas:[hoja]}=await primera.json();
+  const repetida=await (await call(path,'MAN01',body)).json();
+  assert.deepEqual(repetida.hojas,[{idHoja:hoja.idHoja,existente:true}]);
+  for(const rol of ['DRV01','CON01']){
+   const jornada=await (await call('/operacion/jornada',rol)).json();
+   assert.ok(jornada.viajes.some(viaje=>viaje.id===hoja.idHoja));
+  }
  });
  await t.test('venta a bordo usa la plantilla del bus operativo y el reporte descuenta combustible',async()=>{
   state.sheets.H0001.EST_VIA_HOJ='EN CURSO';

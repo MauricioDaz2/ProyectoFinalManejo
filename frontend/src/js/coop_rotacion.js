@@ -353,6 +353,7 @@
     const selectorGrupoEdicion = el('rotacionSelectorGrupo');
     const camposFrecuencias = el('rotacionCamposFrecuencias');
     const nuevoGrupo = el('rotacionNuevoGrupo');
+    const publicar = usarCatalogo ? el('rotacionBtnPublicar') : null;
     const formFecha = el('rotacionFormFecha');
     const inputFecha = el('rotacionFecha');
     const formGrupo = el('rotacionFormGrupo');
@@ -363,6 +364,7 @@
     const inputsBus = [0, 1, 2, 3].map((i) => el(`rotacionBus${i + 1}`));
     const frecuenciasGrupo = usarCatalogo ? el('rotacionFrecuenciasGrupo') : null;
     const controles = ['rotacionBtnFecha', 'rotacionBtnGrupo', 'rotacionBtnGenerar', 'rotacionBtnGuardar'].map(el);
+    let publicando = false;
     let editandoId = null;
 
     function mostrar(resultado) {
@@ -558,6 +560,32 @@
     });
 
     el('rotacionBtnGuardar')?.addEventListener('click', () => mostrar(guardar(almacen, cooperativaId, estado)));
+
+    publicar?.addEventListener('click', async () => {
+      if (publicando) return;
+      const hoja = hojaActual();
+      const plan = planificarTurnos(hoja, frecuenciasDeLaVista(hoja), viajesActivos);
+      const filas = Object.entries(plan).flatMap(([fecha, dia]) =>
+        Object.entries(dia.turnos).map(([idFre, idBus]) => ({ fecha, idFre, idBus })));
+      if (!filas.length || filas.length > 100) {
+        mostrar({ ok: false, mensaje: filas.length ? 'La publicación admite hasta 100 salidas por hoja.' : 'Genera al menos una salida con bus antes de publicar.' });
+        return;
+      }
+      publicando = true;
+      publicar.disabled = true;
+      try {
+        const res = await global.App.api('/coop/grupos-programacion/publicar', { method: 'POST', body: { filas } });
+        const nuevas = res.hojas.filter(h => !h.existente).length;
+        mostrar({ ok: true, mensaje: nuevas
+          ? `${nuevas} salidas publicadas para venta y operación. ${res.hojas.length - nuevas} ya estaban publicadas.`
+          : 'Las salidas de esta hoja ya estaban publicadas.' });
+      } catch (error) {
+        mostrar({ ok: false, mensaje: error.message });
+      } finally {
+        publicando = false;
+        publicar.disabled = false;
+      }
+    });
 
     async function actualizarCatalogo() {
       const version = ++solicitud;

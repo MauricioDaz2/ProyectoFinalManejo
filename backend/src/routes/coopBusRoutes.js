@@ -123,6 +123,7 @@ router.delete('/frecuencias/:id', eliminarFrecuencia);
 router.get('/grupos-programacion', groups.handle(groups.list));
 router.post('/grupos-programacion', groups.handle(groups.edit));
 router.post('/grupos-programacion/generar', groups.handle(groups.generate));
+router.post('/grupos-programacion/publicar', groups.handle(groups.publish));
 const adminParadaController = require('../controllers/adminParadaController');
 router.get('/parada/flota', adminParadaController.listarFlota);
 router.put('/parada/asignar/:idHoja', adminParadaController.asignarBusReemplazo);

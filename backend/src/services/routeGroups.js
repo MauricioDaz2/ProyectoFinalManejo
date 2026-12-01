@@ -206,4 +206,71 @@ const handle=fn=>async(req,res)=>{
             ?e.message:conflict?'Ya existe un grupo con ese nombre o algún bus ya está agrupado.':'No se pudo confirmar la programación.'});
     }
 };
-module.exports={list,edit,generate,handle,calendar,plan};
+
+async function publish(user, body) {
+    const filas = body?.filas;
+    const codigo = id => typeof id === 'string' && /^[A-Z0-9_-]{1,5}$/.test(id);
+    if (!Array.isArray(filas) || !filas.length || filas.length > 100 || filas.some(fila =>
+        !fila || !codigo(fila.idBus) || !codigo(fila.idFre) || !cc.date(fila.fecha))) {
+        throw error('Selecciona entre 1 y 100 salidas válidas para publicar.');
+    }
+    if (new Set(filas.map(fila => fila.fecha + ':' + fila.idFre)).size !== filas.length) {
+        throw error('La hoja contiene una frecuencia repetida en la misma fecha.');
+    }
+    return trips.transaction(async db => {
+        await cc.lock(db);
+        await trips.verifyScheduler(db,user);
+        const hojas = [];
+        for (const { idBus, idFre, fecha } of filas) {
+            try {
+                const { recordsets: [programacion, existentes, enCurso] } = await query(db,user)
+                    .input('bus',sql.VarChar(5),idBus).input('frecuencia',sql.VarChar(5),idFre).input('fecha',sql.Date,fecha)
+                    .query(`
+                        SELECT b.ID_CHO_1,b.ID_CHO_2,b.ID_CON_DEF,f.HORA_SAL_FRE,f.HORA_LLE_FRE
+                        FROM dbo.BUSES b JOIN dbo.FRECUENCIAS f ON f.ID_COP_PER=b.ID_COP_PER
+                        WHERE b.ID_COP_PER=@empresa AND b.ID_BUS=@bus AND f.ID_FRE=@frecuencia;
+                        SELECT H.ID_HOJ,${cc.effectiveBus()} AS ID_BUS,H.SALIDA_PLAN_UTC,H.LLEGADA_PLAN_UTC
+                        FROM dbo.HOJAS_RUTAS H WITH (UPDLOCK,HOLDLOCK)
+                        JOIN dbo.FRECUENCIAS F ON F.ID_FRE=H.ID_FRE_PER
+                        WHERE F.ID_COP_PER=@empresa AND H.ID_FRE_PER=@frecuencia AND H.FEC_PRO_HOJ=@fecha
+                          AND UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) NOT IN ('CANCELADO','CANCELADA');
+                        SELECT H.ID_HOJ, COALESCE(H.SALIDA_PLAN_UTC,H.INICIO_UTC,
+                            DATEADD(hour,5,CONVERT(datetime2,H.FEC_PRO_HOJ))) AS desde
+                        FROM dbo.HOJAS_RUTAS H
+                        WHERE ${cc.effectiveBus()}=@bus AND UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ)))='EN CURSO' AND H.FIN_UTC IS NULL;`);
+                const fila = programacion[0];
+                if (!fila) throw error('La unidad y la frecuencia deben pertenecer a tu cooperativa.',404);
+                const hora = /^([01]\d|2[0-3]):[0-5]\d$/;
+                if (!hora.test(fila.HORA_SAL_FRE || '') || !hora.test(fila.HORA_LLE_FRE || '')) {
+                    throw error('Configura la hora de salida y la llegada estimada de la frecuencia.');
+                }
+                const salida = new Date(`${fecha}T${fila.HORA_SAL_FRE}:00-05:00`);
+                const llegada = new Date(`${fecha}T${fila.HORA_LLE_FRE}:00-05:00`);
+                if (llegada <= salida) llegada.setUTCDate(llegada.getUTCDate()+1);
+                const mismasHoras = hoja => +new Date(hoja.SALIDA_PLAN_UTC) === +salida && +new Date(hoja.LLEGADA_PLAN_UTC) === +llegada;
+                const existente = existentes.find(hoja => hoja.ID_BUS === idBus && mismasHoras(hoja));
+                if (existente) {
+                    hojas.push({ idHoja: existente.ID_HOJ, existente: true });
+                    continue;
+                }
+                if (existentes.some(hoja => !hoja.SALIDA_PLAN_UTC || +new Date(hoja.SALIDA_PLAN_UTC) === +salida)) {
+                    throw error('Ya hay una hoja para este horario. Gestiona el cambio desde la salida existente.',409);
+                }
+                if (enCurso.some(viaje => !viaje.desde || +new Date(viaje.desde) <= +salida)) {
+                    throw error('El bus todavía tiene un viaje en curso.',409);
+                }
+                await cc.checkSchedule(db,idFre,fecha,trips.localDay(new Date(+llegada-1)));
+                hojas.push(await trips.assignInTransaction(db,user,{
+                    idBus,idFre,idUsuCho:fila.ID_CHO_1 || fila.ID_CHO_2,idUsuCon:fila.ID_CON_DEF,
+                    salida:salida.toISOString(),llegada:llegada.toISOString()
+                }));
+            } catch (e) {
+                if (e.status) e.message = `${fecha} · ${idFre} · ${idBus}: ${e.message}`;
+                throw e;
+            }
+        }
+        return { hojas };
+    });
+}
+
+module.exports={list,edit,generate,handle,calendar,plan,publish};
