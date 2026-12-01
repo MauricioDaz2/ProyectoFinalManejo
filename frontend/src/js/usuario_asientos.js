@@ -161,7 +161,7 @@ function renderPassengerTypes() {
           <legend>Pasajero del asiento ${escapeHtml(etiquetaVisibleAsiento(seat))} · ${escapeHtml(seat.NOM_TIP || 'NORMAL')} (base ${Number(viajeActual?.tarifaBase || seat.PRE_TIP || 5).toFixed(2)} + recargo ${Number(seat.RECARGO_TIP || 0).toFixed(2)} = $${Number(seat.PRE_TIP || 5).toFixed(2)})</legend>
           <label>Nombre completo <input name="nombre" maxlength="100" required></label>
           <label>Tipo de documento <select name="documento"><option value="cedula">Cédula ecuatoriana</option><option value="extranjero">Documento extranjero</option></select></label>
-          <label>Identificación <input name="cedula" maxlength="10" required></label>
+          <label>Identificación <input name="cedula" maxlength="10" autocomplete="off" required></label>
           <label>Categoría <select name="tipo" data-seat-id="${escapeHtml(seat.ID_ASI)}">
             <option value="ADULTO">Adulto (100%)</option><option value="NINO">Niño / Menor (50%)</option>
             <option value="ADULTO_MAYOR">Adulto mayor (50%)</option><option value="DISCAPACIDAD">Discapacidad (50%)</option>
@@ -308,11 +308,16 @@ reservationForm.addEventListener('submit', async event => {
     for (const [index, person] of passengers.entries()) {
         const seat = selectedSeats.find(item => item.ID_ASI === person.asiento);
         const label = seat ? etiquetaVisibleAsiento(seat) : person.asiento;
-        const valido = person.documento === 'cedula' ? window.EcuadorValidation.cedula(person.cedula)
-            : /^[A-Z0-9]{5,10}$/.test(person.cedula);
+        const esCedula = person.documento === 'cedula';
+        const formatoValido = esCedula ? /^\d{10}$/.test(person.cedula) : /^[A-Z0-9]{5,10}$/.test(person.cedula);
+        const valido = formatoValido && (!esCedula || window.EcuadorValidation.cedula(person.cedula));
         if (!person.nombre || !valido || documents.has(person.cedula)) {
-            showReservationError(`Asiento ${label}. ${!person.nombre ? 'Ingresa el nombre del pasajero.'
-                : !valido ? 'Revisa el tipo y el número de documento.' : 'El documento ya se usó en otro asiento.'}`);
+            let mensaje = 'El documento ya se usó en otro asiento.';
+            if (!person.nombre) mensaje = 'Ingresa el nombre del pasajero.';
+            else if (!formatoValido) mensaje = esCedula ? 'La cédula ecuatoriana debe tener 10 dígitos.'
+                : 'El documento extranjero debe tener entre 5 y 10 letras o números.';
+            else if (!valido) mensaje = 'El número no supera la validación de cédula ecuatoriana. Compáralo con el documento del pasajero.';
+            showReservationError(`Asiento ${label}. ${mensaje}`);
             groups[index].elements.namedItem(!person.nombre ? 'nombre' : 'cedula').focus();
             return;
         }
