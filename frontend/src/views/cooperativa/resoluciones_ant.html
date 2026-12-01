@@ -112,10 +112,25 @@
               <label>Grupo<select name="grupo"></select></label>
               <label>Nombre<input name="nombre" maxlength="80" required></label>
               <label>Frecuencia<select name="frecuencia" required></select></label>
-              <label>Buses (selecciona cuatro)<select name="buses" multiple size="6" required></select></label>
+              <label>Buses del grupo<select name="buses" multiple size="6" required></select></label>
               <button type="submit" class="btn btn-primary">Guardar grupo</button>
             </form>
             <p class="rotacion-aviso" role="status"></p>
+            <section class="mt-3">
+              <h4>Rotación diaria</h4>
+              <form id="formRotacionDiaria" class="rotacion-form rotacion-form-grupo">
+                <label>Grupo de buses<select name="grupoBus" required></select></label>
+                <label>Modalidad<select name="modalidad"><option value="directa">Directa</option><option value="compartida">Compartida</option></select></label>
+                <label>Frecuencias<select name="frecuencias" multiple size="5" required></select></label>
+                <label>Válida desde<input type="date" name="desde" required></label>
+                <label>Hasta<input type="date" name="hasta" required></label>
+                <label>Duración si falta hora de llegada (min)<input type="number" name="duracion" min="1" max="1440" value="120" required></label>
+                <button class="btn btn-secondary" type="submit">Previsualizar</button>
+                <button class="btn btn-primary" type="button" name="publicar" disabled>Publicar salidas</button>
+              </form>
+              <p id="estadoRotacionDiaria" role="status"></p>
+              <div class="table-wrap rotacion-wrap"><table id="tablaRotacionDiaria" class="data-table" hidden></table></div>
+            </section>
           </section>
         </section>
       </main>

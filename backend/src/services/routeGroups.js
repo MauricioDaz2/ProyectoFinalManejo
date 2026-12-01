@@ -52,7 +52,6 @@ async function edit(user,body){
         const frequency = body.frecuencia ?? null;
         if (frequency !== null && (tipo !== 'BUS' || typeof frequency !== 'string' || !/^[A-Z0-9_-]{1,5}$/.test(frequency)))
             throw error('Selecciona una frecuencia válida.');
-        if (frequency !== null && miembros?.length !== 4) throw error('Selecciona cuatro buses distintos.');
         const name=typeof body.nombre==='string'?body.nombre.trim():'';
         if(!Object.hasOwn(tables,tipo)||!name||name.length>80||(prior&&prior.TIPO!==tipo)
             ||!Array.isArray(miembros)||!miembros.length||miembros.length>100
@@ -104,54 +103,79 @@ function calendar(body){
     return {first:start,days,minutes};
 }
 
-function plan(range,buses,frequencies,crew){
+function rotationBus(buses, position, day) {
+    return buses[((position-day)%buses.length+buses.length)%buses.length];
+}
+
+function plan(range,buses,frequencies,crew,rotateFromStart=false){
     if(!buses.length||!frequencies.length||range.days*frequencies.length>100)
         throw error('Selecciona grupos con miembros y un rango de hasta 100 salidas.');
+    if(rotateFromStart && frequencies.length>buses.length) throw error('Se requiere un bus por frecuencia simultánea.');
     const rows=[];
     for(let day=0;day<range.days;day++){
         const dayNumber=(+range.first/dayMs)+day;
         const date=new Date(dayNumber*dayMs).toISOString().slice(0,10);
         for(const [index,f] of frequencies.entries()){
             if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.HORA_SAL_FRE||''))throw error(`La frecuencia ${f.ID_FRE} necesita una hora de salida.`);
-            const bus=buses[((dayNumber+index)%buses.length+buses.length)%buses.length];
+            const bus=rotateFromStart ? rotationBus(buses,index,day) : buses[((dayNumber+index)%buses.length+buses.length)%buses.length];
             const pair=crew[bus.ID_BUS]||{};
             const salida=new Date(`${date}T${f.HORA_SAL_FRE}:00-05:00`);
+            const arrival = rotateFromStart && /^([01]\d|2[0-3]):[0-5]\d$/.test(f.HORA_LLE_FRE||'')
+                ? new Date(`${date}T${f.HORA_LLE_FRE}:00-05:00`) : null;
+            if(arrival && arrival<=salida) arrival.setUTCDate(arrival.getUTCDate()+1);
             rows.push({idBus:bus.ID_BUS,idFre:f.ID_FRE,idUsuCho:pair.chofer||bus.ID_CHO_1||bus.ID_CHO_2,
                 idUsuCon:pair.controlador||bus.ID_CON_DEF,salida:salida.toISOString(),
-                llegada:new Date(+salida+range.minutes*60000).toISOString()});
+                llegada:(arrival||new Date(+salida+range.minutes*60000)).toISOString()});
         }
     }
     return rows;
 }
 
 async function generate(user,body){
-    requireEnabled();
+    const explicit = body.frecuencias != null;
+    if(!explicit) requireEnabled();
+    const ids = body.frecuencias;
+    if(explicit && (!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||
+        ids.some(id=>typeof id!=='string'||!/^[A-Z0-9_-]{1,5}$/.test(id)))) throw error('Selecciona frecuencias distintas.');
     const range=calendar(body);
-    const busGroup=groupId(body.grupoBus), frequencyGroup=groupId(body.grupoFrecuencia);
+    const busGroup=groupId(body.grupoBus), frequencyGroup=explicit?null:groupId(body.grupoFrecuencia);
     const token=body.idLote;
-    if(typeof token!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token))throw error('Identificador de lote inválido.');
+    if(!body.previsualizar && (typeof token!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token)))throw error('Identificador de lote inválido.');
     const crew=body.tripulacion||{};
     if(typeof crew!=='object'||Array.isArray(crew))throw error('Tripulación inválida.');
     const hash=createHash('sha256').update(JSON.stringify([busGroup,frequencyGroup,body.desde,body.hasta,range.minutes,
-        Object.keys(crew).sort().map(id=>[id,crew[id]?.chofer,crew[id]?.controlador])])).digest();
+        Object.keys(crew).sort().map(id=>[id,crew[id]?.chofer,crew[id]?.controlador]), ...(explicit?[ids]:[])])).digest();
     return trips.transaction(async db=>{
         await cc.lock(db);
         await trips.verifyScheduler(db,user);
         const lot=()=>query(db,user).input('lote',sql.UniqueIdentifier,token);
-        const prior=(await lot().query('SELECT HUELLA FROM dbo.LOTES_HOJAS_RUTA WHERE ID_COP=@empresa AND ID_LOTE=@lote')).recordset[0];
+        const prior=body.previsualizar?null:(await lot().query('SELECT HUELLA FROM dbo.LOTES_HOJAS_RUTA WHERE ID_COP=@empresa AND ID_LOTE=@lote')).recordset[0];
         if(prior){
             if(!hash.equals(prior.HUELLA))throw error('El identificador ya corresponde a otro lote.',409);
             const result=await lot().query('SELECT ID_HOJ idHoja FROM dbo.LOTE_HOJAS_DETALLE WHERE ID_COP=@empresa AND ID_LOTE=@lote ORDER BY FILA');
             return {hojas:result.recordset,repetido:true};
         }
-        const {recordsets:[buses,frequencies]}=await query(db,user).input('bus',sql.Int,busGroup).input('fre',sql.Int,frequencyGroup).query(`
+        const {recordsets:[buses,frequencies]}=await query(db,user).input('bus',sql.Int,busGroup).input('fre',sql.Int,frequencyGroup)
+            .input('ids',sql.NVarChar(sql.MAX),explicit?JSON.stringify(ids):null).query(`
             SELECT b.* FROM dbo.GRUPO_BUSES m JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=m.ID_GRU
             JOIN dbo.BUSES b ON b.ID_BUS=m.ID_BUS AND b.ID_COP_PER=g.ID_COP
             WHERE g.ID_COP=@empresa AND g.ID_GRU=@bus AND g.TIPO='BUS' ORDER BY m.ORDEN;
-            SELECT f.ID_FRE,f.HORA_SAL_FRE FROM dbo.GRUPO_FRECUENCIAS m JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=m.ID_GRU
+            ${explicit ? `SELECT f.ID_FRE,f.CIU_ORI_FRE,f.CIU_DES_FRE,f.HORA_SAL_FRE,f.HORA_LLE_FRE,f.ES_DIRECTA
+            FROM OPENJSON(@ids) j JOIN dbo.FRECUENCIAS f ON f.ID_FRE=j.value
+            WHERE f.ID_COP_PER=@empresa AND f.EST_RES='1' ORDER BY CONVERT(int,j.[key]);` :
+            `SELECT f.ID_FRE,f.HORA_SAL_FRE FROM dbo.GRUPO_FRECUENCIAS m JOIN dbo.GRUPOS_PROGRAMACION g ON g.ID_GRU=m.ID_GRU
             JOIN dbo.FRECUENCIAS f ON f.ID_FRE=m.ID_FRE AND f.ID_COP_PER=g.ID_COP
-            WHERE g.ID_COP=@empresa AND g.ID_GRU=@fre AND g.TIPO='FRECUENCIA' ORDER BY m.ORDEN;`);
-        const rows=plan(range,buses,frequencies,crew);
+            WHERE g.ID_COP=@empresa AND g.ID_GRU=@fre AND g.TIPO='FRECUENCIA' ORDER BY m.ORDEN;`}`);
+        if(explicit && frequencies.length!==ids.length) throw error('Todas las frecuencias deben estar activas y pertenecer a la cooperativa.');
+        if(explicit && new Set(frequencies.map(f=>Boolean(f.ES_DIRECTA))).size>1) throw error('Crea una rotación para directas y otra para compartidas.');
+        const rows=plan(range,buses,frequencies,crew,explicit);
+        if(body.previsualizar){
+            const matrix = Array.from({length:buses.length},(_,index)=>({
+                frecuencia:frequencies[index]||null,
+                unidades:Array.from({length:range.days},(_,day)=>rotationBus(buses,index,day).NUM_BUS)
+            }));
+            return {matriz:matrix,fechas:Array.from({length:range.days},(_,day)=>new Date(range.first+day*dayMs).toISOString().slice(0,10))};
+        }
         const sheets=[];
         for(const row of rows){
             try{
