@@ -314,6 +314,10 @@
  }
  async function refresh() {
   if(busy)return;if(!navigator.onLine){status('Sin conexión. Los datos visibles pueden estar desactualizados.');return;}try{journal=await request('/operacion/jornada');$('workDependencies').hidden=!journal.dependencias.length;$('workDependencies').textContent=journal.dependencias.join(' ');
+   const unidades=journal.unidadesAsignadas||[];
+   $('workEmptyMessage').textContent=unidades.length
+    ? `Unidades asignadas: ${unidades.map(bus=>bus.numero).join(', ')}. Aún no tienes salidas activas publicadas a tu nombre. La cooperativa debe publicar una salida en la que figures como chofer.`
+    : 'No hay viajes asignados disponibles. Puedes consultar tu agenda o actualizar la información.';
    if(disposed)return;synced=true;connection();agenda();const all=[...journal.viajes,...journal.historial];if(!all.some(h=>h.id===selected))selected=journal.viajes[0]?.id||'';
    const placeholder=element('option',all.length?'Selecciona un viaje':'No tienes viajes asignados');placeholder.value='';$('workTrip').replaceChildren(placeholder,...all.map(h=>{const o=element('option',`${h.id} · ${h.origen} → ${h.destino} · ${h.estado}`);o.value=h.id;return o;}));$('workTrip').value=selected;$('workHistory').replaceChildren();
    for(const h of journal.historial){const tr=element('tr'),scheduled=h.salida?date(h.salida):h.fecha?String(h.fecha).slice(0,10)+' · Hora no registrada':'Fecha no registrada';[scheduled+' · '+h.origen+' → '+h.destino,h.bus,date(h.inicio),date(h.fin),h.estado].forEach((text,i)=>tr.append(cell(['Fecha / ruta','Bus','Inicio','Finalización','Estado'][i],text)));const td=cell('Detalle'),b=element('button','Consultar');b.type='button';b.addEventListener('click',()=>{selected=h.id;$('workTrip').value=selected;show('operaciones');loadTrip();});td.append(b);tr.append(td);$('workHistory').append(tr);}

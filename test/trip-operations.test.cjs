@@ -23,6 +23,7 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
    }
    if(q.includes('f.FEC_HOR_INI_FRE <= @start'))return result([{ID_FRE:p.id}]);
    if(q.includes('AS OPERACION_INSTALADA'))return result([{OPERACION_INSTALADA:s.installed?1:0}]);
+   if(q.includes('SELECT NUM_BUS AS numero, PLA_BUS AS placa'))return result([{numero:'01',placa:'ABC123'}]);
    if(q.includes("OBJECT_ID('dbo.HOJA_TRAMOS_CRONOMETRADOS','U')"))return result([]);
    if(q.includes('AS AGENDA_INSTALADA'))return result([{AGENDA_INSTALADA:s.installed?1:0}]);
    if(q.includes('AS AGENDA_LOCK')){assert.ok(this.db instanceof Transaction);return result([{AGENDA_LOCK:0}]);}
@@ -101,6 +102,7 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   const info=await (await call('/operacion/hojas/H0001','CON01')).json();assert.equal(info.ocupacion.disponibles,0);assert.equal(info.ocupacion.aBordo,0);assert.equal(info.pasajeros[0].estado,'Descendió');
   assert.equal((await event('FIN')).status,200);assert.equal((await event('NOVEDAD','DRV01',{detalle:'No debe cambiar un viaje cerrado'})).status,409);
   const history=await (await call('/operacion/jornada')).json();assert.equal(history.historial.length,1);assert.ok(history.historial[0].inicio&&history.historial[0].fin);
+  assert.deepEqual(history.unidadesAsignadas,[{numero:'01',placa:'ABC123'}]);
   assert.equal((await call('/operacion/hojas/H0001/venta','CON01',{precio:0})).status,400);
  });
  await t.test('asignación con permisos, misma empresa y horarios no superpuestos',async()=>{

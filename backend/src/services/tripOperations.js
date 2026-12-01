@@ -46,7 +46,14 @@ function summary(h) {return {id:h.ID_HOJ,fecha:h.FEC_PRO_HOJ,salida:h.SALIDA_PLA
 async function journal(user) {
  operator(user);const db=await conectarBD(),available=await installed(db),rows=await sheets(db,user);
  const trips=rows.map(summary);const active=trips.filter(h=>['PROGRAMADO','PROGRAMADA','EN CURSO'].includes(norm(h.estado))).sort((a,b)=>(norm(b.estado)==='EN CURSO')-(norm(a.estado)==='EN CURSO')||new Date(a.salida||a.fecha)-new Date(b.salida||b.fecha));
- return {operacionDisponible:available,viajes:active,historial:trips.filter(h=>!active.includes(h)),dependencias:available?[]:['010_operacion_viajes.sql pendiente: asignación de chofer, horarios y eventos.']};
+ let unidadesAsignadas=[];
+ if(available && !active.length && user.rolId==='R006'){
+  unidadesAsignadas=(await req(db).input('actor',sql.VarChar(10),user.id).input('company',sql.VarChar(5),user.cooperativaId).query(`
+   IF COL_LENGTH('dbo.BUSES','ID_CHO_1') IS NOT NULL
+   SELECT NUM_BUS AS numero, PLA_BUS AS placa FROM dbo.BUSES
+   WHERE ID_COP_PER=@company AND (ID_CHO_1=@actor OR ID_CHO_2=@actor) ORDER BY NUM_BUS;`)).recordset||[];
+ }
+ return {operacionDisponible:available,viajes:active,historial:trips.filter(h=>!active.includes(h)),unidadesAsignadas,dependencias:available?[]:['010_operacion_viajes.sql pendiente: asignación de chofer, horarios y eventos.']};
 }
 async function detail(user,id) {
  const db=await conectarBD(),available=await installed(db),h=await sheet(db,user,id),route=await stops(db,h,available),places=await seats(db,h),sold=await tickets(db,id),log=available?await events(db,id):[];
