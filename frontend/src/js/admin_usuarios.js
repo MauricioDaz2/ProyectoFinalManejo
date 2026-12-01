@@ -235,7 +235,6 @@
       }
     }
 
-    $('btnNuevoPersonal').disabled = estado.cargando || estado.guardando || estado.cambiandoEstado || estado.errorConexion;
   }
 
   function actualizarPestanas() {
@@ -521,7 +520,6 @@
     await cargarUsuarios();
   }
 
-  $('btnNuevoPersonal').addEventListener('click', () => abrirFormulario());
   $('btnActualizarPersonal').addEventListener('click', async () => {
     await cargarUsuarios();
     await cargarCooperativas();
