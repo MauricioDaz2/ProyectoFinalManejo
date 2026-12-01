@@ -226,7 +226,9 @@ const loadSeats = async () => {
 async function requestCheckout(path, options) {
     const response = await fetch(API_BASE + '/usuario/reservas' + path, options);
     const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo completar la operación.');
+    if (!response.ok || !data.success) throw Object.assign(new Error(data.message || 'No se pudo completar la operación.'), {
+        code: data.code, asientos: data.asientos
+    });
     return data;
 }
 
@@ -265,7 +267,23 @@ holdButton.addEventListener('click', async () => {
         await loadSeats();
         await restoreSelection();
     } catch (error) {
-        showError(error.message);
+        if (error.code === 'ASIENTOS_OCUPADOS') {
+            const ocupados = new Set(error.asientos || []);
+            const retirados = selectedSeats.filter(seat => ocupados.has(seat.ID_ASI)).map(etiquetaVisibleAsiento);
+            await loadSeats();
+            selectedSeats = selectedSeats.flatMap(seat => seats.filter(actual =>
+                actual.ID_ASI === seat.ID_ASI && actual.ESTADO_ASIENTO === 'LIBRE' && !ocupados.has(actual.ID_ASI)));
+            if (viajeActual) renderFloor(activeFloor);
+            actualizarResumenReserva();
+            reservationPanel.classList.toggle('visible', selectedSeats.length > 0);
+            showError(retirados.length ? `Se ocuparon los asientos ${retirados.join(', ')}. Los demás asientos libres siguen seleccionados.` : error.message);
+        } else if (error.code === 'BLOQUEO_EXISTENTE') {
+            try {
+                await loadSeats();
+                await restoreSelection();
+                if (!boletosRetenidos.length) showError('La selección anterior ya venció. Vuelve a elegir los asientos.');
+            } catch (restoreError) { showError(restoreError.message); }
+        } else showError(error.message);
     } finally {
         busy = holdButton.disabled = false;
     }

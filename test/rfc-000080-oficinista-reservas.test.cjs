@@ -29,6 +29,7 @@ test('RFC-000080: portal del pasajero elimina Efectivo en línea, incluye tempor
 test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por 5 min en Transferencia y libera reservas vencidas', async (t) => {
   const users = {
     PAS01: { ID_USU: 'PAS01', ID_ROL_PER: 'R005', EST_USU: '1', NOM_USU: 'Ana', APE_USU: 'Pérez', COR_USU: '1801234567' },
+    PAS02: { ID_USU: 'PAS02', ID_ROL_PER: 'R005', EST_USU: '1' },
     OFI01: { ID_USU: 'OFI01', ID_ROL_PER: 'R003', EST_USU: '1', ID_COP_PER: 'CP001', EST_COP: '1', NOM_USU: 'Luis', APE_USU: 'Oficinista' }
   };
 
@@ -97,7 +98,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
           TAR_BAS_FRE: 7.50, PIS_ASI: 1
         })));
       }
-      if (q.startsWith('SELECT ID_BOL FROM dbo.BOLETOS')) {
+      if (q.startsWith('SELECT ID_BOL, ID_ASI_PER FROM dbo.BOLETOS')) {
         return result(s.tickets.filter((b) =>
           b.ID_HOJ_PER === p.sheetOccupied
           && Object.entries(p).some(([k, v]) => k.startsWith('occupied') && v === b.ID_ASI_PER)
@@ -196,6 +197,7 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   const { store } = require('../backend/src/security/sessionStore');
   const tokens = {
     PAS01: store.create('PAS01'),
+    PAS02: store.create('PAS02'),
     OFI01: store.create('OFI01')
   };
 
@@ -239,6 +241,10 @@ test('RFC-000080: backend rechaza Efectivo en reservas web, retiene asientos por
   const restore = await (await api('/usuario/reservas/H0001/bloqueos','PAS01')).json();
   assert.equal(restore.bloqueos.length,2);
   assert.equal(restore.bloqueos[0].vence,dataTrans.expiraEnUtc);
+  const choque = await api('/usuario/reservas/bloqueos','PAS02','POST',{idHoja:'H0001',asientos:['A0001']});
+  assert.equal(choque.status,409);
+  assert.deepEqual(await choque.json(),{success:false,code:'ASIENTOS_OCUPADOS',asientos:['A0001'],
+    message:'Uno o más asientos ya están reservados o vendidos.'});
   for (const method of ['TRANSFERENCIA','DEPOSITO']) {
     assert.equal((await api('/usuario/reservas','PAS01','POST',{idBoletos:ids,metodoPago:method})).status,400);
   }

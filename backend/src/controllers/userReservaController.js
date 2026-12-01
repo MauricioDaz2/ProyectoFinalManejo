@@ -81,8 +81,8 @@ const obtenerAsientos = async (req, res) => {
                            A.ID_ASI, A.PIS_ASI, A.ID_TIP_PER, A.REC_PERS_ASI, A.FIL_ASI, A.COL_ASI, A.UBI_ASI,
                            T.NOM_TIP, T.PRE_TIP,
                            CASE
-                               WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 'OCUPADO'
                                WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE') THEN 'RESERVADO'
+                               WHEN O.ID_BOL IS NOT NULL THEN 'OCUPADO'
                                ELSE 'LIBRE'
                            END AS ESTADO_ASIENTO,
                            O.ID_BOL, O.FEC_EXP_RES_UTC, O.EST_REV_PAG
@@ -96,14 +96,7 @@ const obtenerAsientos = async (req, res) => {
                         FROM BOLETOS BO
                         WHERE BO.ID_HOJ_PER = H.ID_HOJ
                           AND BO.ID_ASI_PER = A.ID_ASI
-                          AND UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO', 'RESERVADO', 'PENDIENTE')
-                          AND NOT (
-                              UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE')
-                              AND UPPER(LTRIM(RTRIM(ISNULL(BO.MET_PAG_BOL, '')))) = 'TRANSFERENCIA'
-                              AND (BO.COM_PAG_URL IS NULL OR LTRIM(RTRIM(BO.COM_PAG_URL)) = '')
-                              AND BO.FEC_EXP_RES_UTC IS NOT NULL
-                              AND BO.FEC_EXP_RES_UTC <= SYSUTCDATETIME()
-                          )
+                          AND ${cc.activeTicket.replaceAll('EST_BOL', 'BO.EST_BOL')}
                         ORDER BY
                             CASE
                                 WHEN UPPER(LTRIM(RTRIM(BO.EST_BOL))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 0
@@ -145,8 +138,8 @@ const obtenerAsientos = async (req, res) => {
                            ${layout.fila && layout.columna ? 'A.FIL_ASI, A.COL_ASI,' : ''}
                            ${layout.ubicacion ? 'A.UBI_ASI,' : ''}
                            CASE
-                               WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 'OCUPADO'
                                WHEN UPPER(LTRIM(RTRIM(ISNULL(O.EST_BOL, '')))) IN ('RESERVADO', 'PENDIENTE') THEN 'RESERVADO'
+                               WHEN O.ID_BOL IS NOT NULL THEN 'OCUPADO'
                                ELSE 'LIBRE'
                            END AS ESTADO_ASIENTO,
                            O.ID_BOL
@@ -160,7 +153,7 @@ const obtenerAsientos = async (req, res) => {
                         FROM BOLETOS BO
                         WHERE BO.ID_HOJ_PER = H.ID_HOJ
                           AND BO.ID_ASI_PER = A.ID_ASI
-                          AND UPPER(LTRIM(RTRIM(ISNULL(BO.EST_BOL, '')))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO', 'RESERVADO', 'PENDIENTE')
+                          AND ${cc.activeTicket.replaceAll('EST_BOL', 'BO.EST_BOL')}
                         ORDER BY
                             CASE
                                 WHEN UPPER(LTRIM(RTRIM(BO.EST_BOL))) IN ('EMITIDO', 'PAGADO', 'USADO', 'OCUPADO', 'CONFIRMADO') THEN 0
@@ -551,6 +544,7 @@ const reservarAsiento = async (req, res) => {
         const parametrosAsientos = idAsientos.map((_, index) => `@idAsiento${index}`);
         await cc.lock(transaccion);
         await cc.sale(transaccion, idHoja);
+        await liberarReservasVencidas(transaccion, idHoja);
 
         const company = await transaccion.request().input('sheet', sql.VarChar(5), idHoja).query(`
             SELECT C.EST_COP FROM dbo.COOPERATIVAS C WITH (UPDLOCK,HOLDLOCK)
@@ -566,7 +560,11 @@ const reservarAsiento = async (req, res) => {
 
         const active = await transaccion.request().input('owner', sql.VarChar(10), cedulaTitular)
             .input('sheet', sql.VarChar(5), idHoja).query("SELECT TOP 1 ID_BOL FROM BOLETOS WITH (UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheet AND ID_USU_FIN=@owner AND EST_BOL='RESERVADO' AND COM_PAG_URL IS NULL AND FEC_EXP_RES_UTC>SYSUTCDATETIME()");
-        if (active.recordset.length) throw checkout.fail(409, 'Ya tienes una selección activa en esta salida. Actualiza la página para recuperarla.');
+        if (active.recordset.length) {
+            await transaccion.rollback();
+            return res.status(409).json({success:false, code:'BLOQUEO_EXISTENTE',
+                message:'Ya tienes una selección activa en esta salida.'});
+        }
 
         const solicitudAsientos = transaccion.request().input('idHoja', sql.VarChar(5), idHoja);
         idAsientos.forEach((id, index) => solicitudAsientos.input(`idAsiento${index}`, sql.VarChar(5), id));
@@ -588,10 +586,12 @@ const reservarAsiento = async (req, res) => {
 
         const occupiedRequest = transaccion.request().input('sheetOccupied', sql.VarChar(5), idHoja);
         idAsientos.forEach((id, i) => occupiedRequest.input('occupied' + i, sql.VarChar(5), id));
-        const occupied = await occupiedRequest.query(`SELECT ID_BOL FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheetOccupied AND ID_ASI_PER IN (${idAsientos.map((_, i) => '@occupied' + i).join(',')}) AND ${cc.enabled() ? cc.activeTicket : "UPPER(LTRIM(RTRIM(ISNULL(EST_BOL,'')))) NOT IN ('CANCELADO','ANULADO','INVALIDO','VENCIDO')"}`);
+        const occupied = await occupiedRequest.query(`SELECT ID_BOL, ID_ASI_PER FROM dbo.BOLETOS WITH(UPDLOCK,HOLDLOCK) WHERE ID_HOJ_PER=@sheetOccupied AND ID_ASI_PER IN (${idAsientos.map((_, i) => '@occupied' + i).join(',')}) AND ${cc.activeTicket}`);
         if (occupied.recordset.length) {
             await transaccion.rollback();
-            return res.status(409).json({ success: false, message: 'Uno de los asientos ya está reservado o vendido. Actualiza la disponibilidad.' });
+            return res.status(409).json({ success: false, code: 'ASIENTOS_OCUPADOS',
+                asientos: [...new Set(occupied.recordset.map(row => row.ID_ASI_PER))],
+                message: 'Uno o más asientos ya están reservados o vendidos.' });
         }
 
         const usuario = await transaccion.request()
