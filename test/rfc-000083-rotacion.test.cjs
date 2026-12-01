@@ -147,9 +147,22 @@ test('la vista de cooperativa incluye la pestaña y el módulo', () => {
   const html = fs.readFileSync('frontend/src/views/cooperativa/resoluciones_ant.html', 'utf8');
   assert.match(html, /id="tabRotacion"[^>]*>\s*Hoja de ruta y frecuencias/);
   assert.match(html, /id="panelRotacion"[^>]*hidden/);
-  assert.match(html, /coop_grupos_frecuencia\.js/);
-  assert.match(html, /name="frecuencia"/);
-  assert.match(html, /name="buses" multiple/);
+  assert.match(html, /coop_rotacion\.js/);
+  for (const id of ['rotacionBtnFecha', 'rotacionBtnGrupo', 'rotacionBtnGenerar', 'rotacionBtnGuardar']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
   const css = fs.readFileSync('frontend/src/assets/panel_pages.css', 'utf8');
   assert.match(css, /\.rotacion-wrap\s*{[^}]*overflow-x:\s*auto/);
+});
+
+test('un grupo de dos buses rota entre las salidas y conserva ceros al recuperar la hoja', () => {
+  const estado = R.estadoInicial();
+  assert.equal(R.guardarGrupo(estado, { nombre: 'Dos buses', buses: ['01', '02', '', ''] }).ok, true);
+  const grupo = R.grupoActivo(estado);
+  R.agregarFecha(grupo, '2026-11-25');
+  R.agregarFecha(grupo, '2026-11-28');
+  assert.equal(R.generar(grupo).ok, true);
+  assert.deepEqual(nombres(grupo, '2026-11-25'), ['01', '02']);
+  assert.deepEqual(nombres(grupo, '2026-11-28'), ['02', '01']);
+  assert.deepEqual(R.grupoActivo(R.sanearEstado(estado)).asignaciones, grupo.asignaciones);
 });

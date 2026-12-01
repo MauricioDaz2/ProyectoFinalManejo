@@ -50,9 +50,9 @@
     return `${d}/${m}`;
   }
 
-  function esColumnaCompleta(col) {
-    return Array.isArray(col) && col.length === 4 && new Set(col).size === 4 &&
-      col.every((i) => Number.isInteger(i) && i >= 0 && i < 4);
+  function esColumnaCompleta(col, cantidad = 4) {
+    return Array.isArray(col) && col.length === cantidad && new Set(col).size === cantidad &&
+      col.every((i) => Number.isInteger(i) && i >= 0 && i < cantidad);
   }
 
   function normalizarBus(valor) {
@@ -60,11 +60,11 @@
   }
 
   function validarBuses(buses) {
-    if (!Array.isArray(buses) || buses.length !== 4) return 'El grupo debe tener exactamente 4 buses.';
+    if (!Array.isArray(buses) || buses.length < 2 || buses.length > 4) return 'Grupo incompleto: ingresa de 2 a 4 buses.';
     const limpios = buses.map(normalizarBus);
-    if (limpios.some((b) => !b)) return 'Grupo incompleto: ingresa los 4 buses.';
+    if (limpios.some((b) => !b)) return 'Grupo incompleto: llena los campos de bus en orden.';
     if (limpios.some((b) => !/^[A-Za-z0-9-]{1,10}$/.test(b))) return 'Cada bus debe tener hasta 10 letras, números o guiones.';
-    if (new Set(limpios.map((b) => b.toUpperCase())).size !== 4) return 'Los 4 buses del grupo deben ser distintos.';
+    if (new Set(limpios.map((b) => b.toUpperCase())).size !== limpios.length) return 'Los buses del grupo deben ser distintos.';
     return null;
   }
 
@@ -104,7 +104,7 @@
       const asignaciones = {};
       for (const f of fechas) {
         const col = g.asignaciones?.[f];
-        if (esColumnaCompleta(col)) asignaciones[f] = col.slice();
+        if (esColumnaCompleta(col, g.buses.length)) asignaciones[f] = col.slice();
       }
       grupos.push({
         id: g.id,
@@ -136,17 +136,19 @@
 
   // Completa las columnas vacías respetando las asignaciones previas.
   function generar(grupo) {
-    const vacias = grupo.fechas.filter((f) => !esColumnaCompleta(grupo.asignaciones[f]));
+    const cantidad = grupo.buses.length;
+    const completa = f => esColumnaCompleta(grupo.asignaciones[f], cantidad);
+    const vacias = grupo.fechas.filter(f => !completa(f));
     if (!grupo.fechas.length) return { ok: false, mensaje: 'Agrega al menos una fecha antes de generar.' };
     if (!vacias.length) return { ok: false, mensaje: 'No hay fechas vacías para generar.' };
     const error = validarBuses(grupo.buses);
     if (error) return { ok: false, mensaje: error };
 
     for (const fecha of vacias) {
-      const llenas = grupo.fechas.filter((f) => esColumnaCompleta(grupo.asignaciones[f]));
+      const llenas = grupo.fechas.filter(completa);
       if (!llenas.length) {
         // Grupo nuevo: se inicializa en su orden de registro.
-        grupo.asignaciones[fecha] = [0, 1, 2, 3];
+        grupo.asignaciones[fecha] = grupo.buses.map((_, i) => i);
         continue;
       }
       const previas = llenas.filter((f) => f < fecha);
@@ -158,12 +160,22 @@
 
   function guardarGrupo(estado, { id, nombre, buses }) {
     const limpios = (buses || []).map(normalizarBus);
+    while (limpios.length && !limpios.at(-1)) limpios.pop();
     const error = validarBuses(limpios);
     if (error) return { ok: false, mensaje: error };
     const nombreLimpio = String(nombre || '').trim().slice(0, 40);
     if (id) {
       const grupo = estado.grupos.find((g) => g.id === id);
       if (!grupo) return { ok: false, mensaje: 'El grupo ya no existe.' };
+      if (limpios.length !== grupo.buses.length) {
+        for (const [fecha, columna] of Object.entries(grupo.asignaciones)) {
+          const nueva = columna.filter(indice => indice < limpios.length);
+          for (let indice = 0; indice < limpios.length; indice++) {
+            if (!nueva.includes(indice)) nueva.push(indice);
+          }
+          grupo.asignaciones[fecha] = nueva;
+        }
+      }
       grupo.buses = limpios;
       grupo.nombre = nombreLimpio || grupo.nombre;
       estado.grupoActivo = grupo.id;
@@ -266,7 +278,7 @@
       const filas = FILAS.map((fila, i) => {
         const celdas = grupo.fechas.map((f) => {
           const col = grupo.asignaciones[f];
-          return esColumnaCompleta(col)
+          return esColumnaCompleta(col, grupo.buses.length) && i < grupo.buses.length
             ? `<td>${escapar(grupo.buses[col[i]])}</td>`
             : '<td class="rotacion-vacia" aria-label="Sin asignar">—</td>';
         }).join('');

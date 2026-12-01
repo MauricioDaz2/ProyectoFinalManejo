@@ -11,7 +11,7 @@
   <script src="../../js/panel_layout.js" defer></script>
   <script src="../../js/date_picker.js" defer></script>
   <script src="../../js/coop_resoluciones.js" defer></script>
-  <script src="../../js/coop_grupos_frecuencia.js" defer></script>
+  <script src="../../js/coop_rotacion.js" defer></script>
   <link rel="stylesheet" href="../../assets/mi_perfil.css">
   <script src="../../js/mi_perfil.js" defer></script>
   <link rel="stylesheet" href="../../assets/coop_dashboard.css">
@@ -101,36 +101,56 @@
 
         <section id="panelRotacion" class="tab-panel" role="tabpanel" aria-labelledby="tabRotacion" hidden>
           <section class="panel rotacion-panel" id="rotacionApp">
-            <h3 class="rotacion-titulo">Hoja de ruta y frecuencias</h3>
-            <div class="table-wrap rotacion-wrap">
-              <table class="data-table">
-                <thead><tr><th>Frecuencia</th><th>Salida</th><th>Grupos</th><th>Acciones</th></tr></thead>
-                <tbody><tr><td colspan="4">Cargando frecuencias...</td></tr></tbody>
-              </table>
+            <div class="panel-toolbar">
+              <div>
+                <h3 class="rotacion-titulo">Hoja de ruta y frecuencias · <span id="rotacionGrupoNombre">Grupo 1</span></h3>
+                <p class="muted">Rotación diaria de 4 buses entre dos salidas y dos paradas. Cada bus aparece una sola vez por fecha.</p>
+              </div>
             </div>
-            <form class="rotacion-form rotacion-form-grupo">
-              <label>Grupo<select name="grupo"></select></label>
-              <label>Nombre<input name="nombre" maxlength="80" required></label>
-              <label>Frecuencia<select name="frecuencia" required></select></label>
-              <label>Buses del grupo<select name="buses" multiple size="6" required></select></label>
-              <button type="submit" class="btn btn-primary">Guardar grupo</button>
+            <div class="table-wrap rotacion-wrap">
+              <table class="rotacion-table" id="rotacionTabla" aria-label="Rotación de buses por fecha"></table>
+            </div>
+
+            <div class="rotacion-unidades">
+              <h4>Unidades del grupo</h4>
+              <ul id="rotacionUnidades"></ul>
+            </div>
+
+            <div class="rotacion-acciones">
+              <button class="btn btn-secondary" type="button" id="rotacionBtnFecha">Agregar nueva fecha</button>
+              <button class="btn btn-secondary" type="button" id="rotacionBtnGrupo">Grupo</button>
+              <button class="btn btn-primary" type="button" id="rotacionBtnGenerar">Generar Bus</button>
+              <button class="btn btn-primary" type="button" id="rotacionBtnGuardar">Guardar</button>
+            </div>
+
+            <div id="rotacionAviso" class="rotacion-aviso" role="status" aria-live="polite" hidden></div>
+
+            <form id="rotacionFormFecha" class="rotacion-form" hidden>
+              <label for="rotacionFecha">Nueva fecha</label>
+              <input type="date" id="rotacionFecha" required>
+              <button class="btn btn-primary btn-sm" type="submit">Añadir</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="rotacionCancelarFecha">Cancelar</button>
             </form>
-            <p class="rotacion-aviso" role="status"></p>
-            <section class="mt-3">
-              <h4>Rotación diaria</h4>
-              <form id="formRotacionDiaria" class="rotacion-form rotacion-form-grupo">
-                <label>Grupo de buses<select name="grupoBus" required></select></label>
-                <label>Modalidad<select name="modalidad"><option value="directa">Directa</option><option value="compartida">Compartida</option></select></label>
-                <label>Frecuencias<select name="frecuencias" multiple size="5" required></select></label>
-                <label>Válida desde<input type="date" name="desde" required></label>
-                <label>Hasta<input type="date" name="hasta" required></label>
-                <label>Duración si falta hora de llegada (min)<input type="number" name="duracion" min="1" max="1440" value="120" required></label>
-                <button class="btn btn-secondary" type="submit">Previsualizar</button>
-                <button class="btn btn-primary" type="button" name="publicar" disabled>Publicar salidas</button>
-              </form>
-              <p id="estadoRotacionDiaria" role="status"></p>
-              <div class="table-wrap rotacion-wrap"><table id="tablaRotacionDiaria" class="data-table" hidden></table></div>
-            </section>
+
+            <form id="rotacionFormGrupo" class="rotacion-form rotacion-form-grupo" hidden>
+              <div class="rotacion-campo">
+                <label for="rotacionSelectGrupo">Grupo activo</label>
+                <select id="rotacionSelectGrupo"></select>
+              </div>
+              <div class="rotacion-campo">
+                <label for="rotacionNombreGrupo">Nombre</label>
+                <input type="text" id="rotacionNombreGrupo" maxlength="40">
+              </div>
+              <div class="rotacion-campo"><label for="rotacionBus1">Bus número 1</label><input type="text" id="rotacionBus1" maxlength="10" inputmode="numeric" required></div>
+              <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><input type="text" id="rotacionBus2" maxlength="10" inputmode="numeric" required></div>
+              <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><input type="text" id="rotacionBus3" maxlength="10" inputmode="numeric"></div>
+              <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><input type="text" id="rotacionBus4" maxlength="10" inputmode="numeric"></div>
+              <div class="rotacion-form-acciones">
+                <button class="btn btn-secondary btn-sm" type="button" id="rotacionNuevoGrupo">+ Nuevo grupo</button>
+                <button class="btn btn-primary btn-sm" type="submit">Guardar grupo</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="rotacionCancelarGrupo">Cancelar</button>
+              </div>
+            </form>
           </section>
         </section>
       </main>
