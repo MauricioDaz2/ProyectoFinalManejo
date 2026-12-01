@@ -300,6 +300,8 @@
     const el = (id) => doc.getElementById(id);
     const tabla = el('rotacionTabla');
     const unidades = el('rotacionUnidades');
+    const agregarUnidad = usarCatalogo ? el('rotacionAgregarUnidad') : null;
+    const unidadDisponible = usarCatalogo ? el('rotacionUnidadDisponible') : null;
     const aviso = el('rotacionAviso');
     const nombreGrupo = el('rotacionGrupoNombre');
     const formFecha = el('rotacionFormFecha');
@@ -355,6 +357,11 @@
       }).join('');
       tabla.innerHTML = `<thead><tr><th scope="col">Origen - Destino / Hora</th>${cabecera}</tr></thead><tbody>${filas}</tbody>`;
       unidades.innerHTML = grupo.buses.map((b, i) => `<li>Bus número ${i + 1}: <strong>${escapar(numeroBus(b) ?? 'No disponible')}</strong></li>`).join('');
+      if (agregarUnidad && unidadDisponible) {
+        const restantes = [...flota.values()].filter(bus => !grupo.buses.includes(bus.ID_BUS));
+        agregarUnidad.hidden = grupo.buses.length >= 4 || restantes.length === 0;
+        unidadDisponible.innerHTML = restantes.map(bus => `<option value="${escapar(bus.ID_BUS)}">${escapar(bus.NUM_BUS)} · ${escapar(bus.PLA_BUS || '')}</option>`).join('');
+      }
       if (selectGrupo) {
         selectGrupo.innerHTML = estado.grupos.map((g) => `<option value="${escapar(g.id)}"${g.id === grupo.id ? ' selected' : ''}>${escapar(g.nombre)}</option>`).join('');
       }
@@ -364,6 +371,18 @@
       const resultado = guardar(almacen, cooperativaId, estado);
       if (!resultado.ok) mostrar(resultado);
     }
+
+    el('rotacionAgregarBus')?.addEventListener('click', () => {
+      const grupo = grupoActivo(estado);
+      const id = unidadDisponible?.value;
+      if (!flota.has(id) || grupo.buses.includes(id) || grupo.buses.length >= 4) return;
+      const resultado = guardarGrupo(estado, { id: grupo.id, nombre: grupo.nombre, buses: [...grupo.buses, id] });
+      mostrar(resultado);
+      if (resultado.ok) {
+        render();
+        guardarCambio();
+      }
+    });
 
     tabla?.addEventListener('change', event => {
       const selector = event.target;

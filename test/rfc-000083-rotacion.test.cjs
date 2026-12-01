@@ -127,9 +127,15 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   flota.push({ ID_BUS: 'B0003', NUM_BUS: '042' });
   await recarga('window').events['coop:frecuencias-updated']();
   assert.match(recarga('rotacionTabla').innerHTML, /NUEVA - CUENCA/);
+  assert.match(recarga('rotacionUnidadDisponible').innerHTML, /042/);
   recarga('rotacionTabla').events.change({ target: { dataset: { reemplazarBus: 'B0001' }, value: 'B0003' } });
   assert.match(recarga('rotacionUnidades').innerHTML, /042.*041/);
   assert.doesNotMatch(recarga('rotacionUnidades').innerHTML, /040/);
+  recarga('rotacionUnidadDisponible').value = 'B0001';
+  recarga('rotacionAgregarBus').events.click();
+  const nuevaRecarga = montarUI(almacen, 'CP001', api);
+  await tick();
+  assert.match(nuevaRecarga('rotacionUnidades').innerHTML, /042.*041.*040/);
 });
 
 test('un bus que llega después de la siguiente salida queda en reserva', () => {
