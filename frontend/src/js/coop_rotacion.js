@@ -99,7 +99,8 @@
     if (!dato || dato.version !== VERSION || !Array.isArray(dato.grupos) || !dato.grupos.length) return null;
     const grupos = [];
     for (const g of dato.grupos) {
-      if (!g || typeof g.id !== 'string' || validarBuses(g.buses)) return null;
+      if (!g || typeof g.id !== 'string' || !Array.isArray(g.buses) ||
+        (g.buses.length >= 2 ? validarBuses(g.buses) : g.buses.some(bus => !/^[A-Za-z0-9-]{1,10}$/.test(bus)))) return null;
       const fechas = [...new Set((g.fechas || []).filter(esFechaIso))].sort();
       const asignaciones = {};
       for (const f of fechas) {
@@ -221,10 +222,47 @@
     }
   }
 
+  function horario(fecha, frecuencia) {
+    const inicio = String(frecuencia.FEC_HOR_INI_FRE || '').slice(0, 10);
+    const fin = String(frecuencia.FEC_HOR_FIN_FRE || '').slice(0, 10);
+    const salida = String(frecuencia.HORA_SAL_FRE || '').slice(0, 5);
+    const llegada = String(frecuencia.HORA_LLE_FRE || '').slice(0, 5);
+    const horaValida = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if ((inicio && fecha < inicio) || (fin && fecha > fin) || !horaValida.test(salida) || !horaValida.test(llegada)) return null;
+    return {
+      salida: Date.parse(`${fecha}T${salida}:00-05:00`),
+      llegada: Date.parse(`${llegada <= salida ? sumarDias(fecha, 1) : fecha}T${llegada}:00-05:00`)
+    };
+  }
+
+  function planificarTurnos(grupo, frecuencias) {
+    const disponibilidad = new Map();
+    const plan = {};
+    for (const fecha of grupo.fechas) {
+      const orden = grupo.asignaciones[fecha];
+      if (!esColumnaCompleta(orden, grupo.buses.length)) continue;
+      const candidatos = orden.map(i => grupo.buses[i]);
+      const turnos = {};
+      for (const [indice, frecuencia] of frecuencias.entries()) {
+        const tramo = horario(fecha, frecuencia);
+        if (!tramo) continue;
+        const prioridad = candidatos[indice];
+        const bus = [prioridad, ...candidatos].find(id => id && candidatos.includes(id) && (disponibilidad.get(id) ?? 0) <= tramo.salida);
+        if (!bus) continue;
+        turnos[frecuencia.ID_FRE] = bus;
+        disponibilidad.set(bus, tramo.llegada);
+        candidatos[candidatos.indexOf(bus)] = null;
+      }
+      const reservas = candidatos.filter(Boolean).sort((a, b) => (disponibilidad.get(b) ?? 0) - (disponibilidad.get(a) ?? 0));
+      plan[fecha] = { turnos, reservas };
+    }
+    return plan;
+  }
+
   const CoopRotacion = {
     FILAS, rotar, esFechaIso, diasEntre, sumarDias, formatoCorto, esColumnaCompleta,
     validarBuses, estadoInicial, sanearEstado, grupoActivo, sugerirFecha, agregarFecha,
-    generar, guardarGrupo, claveAlmacen, cargar, guardar
+    generar, guardarGrupo, claveAlmacen, cargar, guardar, planificarTurnos
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CoopRotacion;
@@ -284,18 +322,30 @@
     function render() {
       const grupo = grupoActivo(estado);
       const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
+      const ordenFrecuencias = [...frecuencias].sort((a, b) => {
+        const prioridad = f => grupo.frecuencias?.includes(f.ID_FRE) ? grupo.frecuencias.indexOf(f.ID_FRE) : 2;
+        return prioridad(a) - prioridad(b);
+      });
+      const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias) : null;
       if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
-      const filas = FILAS.map((modelo, i) => {
-        const frecuencia = usarCatalogo && i < 2 ? frecuencias.find(f => f.ID_FRE === grupo.frecuencias?.[i]) : null;
-        const fila = usarCatalogo && i < 2 ? {
-          id: modelo.id,
-          titulo: frecuencia ? frecuencia.CIU_ORI_FRE + ' - ' + frecuencia.CIU_DES_FRE : 'Salida ' + (i + 1),
-          hora: frecuencia?.HORA_SAL_FRE?.slice(0, 5)
-        } : modelo;
+      const filasCatalogo = ordenFrecuencias.map(f => ({
+        id: f.ID_FRE, frecuencia: f,
+        titulo: f.CIU_ORI_FRE + ' - ' + f.CIU_DES_FRE,
+        hora: 'Salida ' + (f.HORA_SAL_FRE?.slice(0, 5) || 'sin hora') + ' · Llegada estimada ' + (f.HORA_LLE_FRE?.slice(0, 5) || 'sin hora')
+      }));
+      const filas = (usarCatalogo ? [...filasCatalogo, ...FILAS.slice(2)] : FILAS).map((fila, i) => {
         const celdas = grupo.fechas.map((f) => {
           const col = grupo.asignaciones[f];
-          const numero = esColumnaCompleta(col, grupo.buses.length) ? numeroBus(grupo.buses[col[i]]) : null;
+          const id = usarCatalogo ? (fila.frecuencia ? plan[f]?.turnos[fila.id] : plan[f]?.reservas[i - filasCatalogo.length])
+            : esColumnaCompleta(col, grupo.buses.length) ? grupo.buses[col[i]] : null;
+          const numero = numeroBus(id);
+          if (usarCatalogo && numero != null) {
+            const opciones = [...flota.values()].filter(bus => bus.ID_BUS === id || !grupo.buses.includes(bus.ID_BUS));
+            return `<td><select class="filter-select" data-reemplazar-bus="${escapar(id)}"
+              aria-label="${escapar(fila.titulo + ' ' + formatoCorto(f) + ', reemplazar bus ' + numero)}">${opciones
+                .map(bus => `<option value="${escapar(bus.ID_BUS)}"${bus.ID_BUS === id ? ' selected' : ''}>${escapar(bus.NUM_BUS)}</option>`).join('')}</select></td>`;
+          }
           return numero != null
             ? `<td>${escapar(numero)}</td>`
             : '<td class="rotacion-vacia" aria-label="Sin asignar">—</td>';
@@ -309,6 +359,23 @@
         selectGrupo.innerHTML = estado.grupos.map((g) => `<option value="${escapar(g.id)}"${g.id === grupo.id ? ' selected' : ''}>${escapar(g.nombre)}</option>`).join('');
       }
     }
+
+    function guardarCambio() {
+      const resultado = guardar(almacen, cooperativaId, estado);
+      if (!resultado.ok) mostrar(resultado);
+    }
+
+    tabla?.addEventListener('change', event => {
+      const selector = event.target;
+      const anterior = selector.dataset?.reemplazarBus;
+      const grupo = grupoActivo(estado);
+      const indice = grupo.buses.indexOf(anterior);
+      if (indice < 0 || !flota.has(selector.value) || grupo.buses.includes(selector.value)) return;
+      grupo.buses[indice] = selector.value;
+      render();
+      mostrar({ ok: true, mensaje: 'Bus sustituido en las fechas de este grupo.' });
+      guardarCambio();
+    });
 
     function abrirFormGrupo(grupo) {
       editandoId = grupo ? grupo.id : null;
@@ -339,7 +406,7 @@
       e.preventDefault();
       const r = agregarFecha(grupoActivo(estado), inputFecha.value);
       mostrar(r);
-      if (r.ok) { formFecha.hidden = true; render(); }
+      if (r.ok) { formFecha.hidden = true; render(); if (usarCatalogo) guardarCambio(); }
     });
 
     el('rotacionCancelarFecha')?.addEventListener('click', () => { if (formFecha) formFecha.hidden = true; });
@@ -366,6 +433,7 @@
         if (usarCatalogo) grupoActivo(estado).frecuencias = rutas;
         formGrupo.hidden = true;
         render();
+        if (usarCatalogo) guardarCambio();
       }
     });
 
@@ -378,7 +446,7 @@
       }
       const r = generar(grupoActivo(estado));
       mostrar(r);
-      if (r.ok) render();
+      if (r.ok) { render(); if (usarCatalogo) guardarCambio(); }
     });
 
     el('rotacionBtnGuardar')?.addEventListener('click', () => mostrar(guardar(almacen, cooperativaId, estado)));

@@ -97,7 +97,7 @@ function montarUI(almacen, cooperativaId = 'CP001', api) {
   const window = {
     document: { readyState: 'complete', getElementById: (id) => (id === 'rotacionApp' || nodes.has(id) || id.startsWith('rotacion') ? get(id) : null) },
     localStorage: almacen,
-    addEventListener() {},
+    addEventListener(k, fn) { get('window').events[k] = fn; },
     App: { sesion: () => ({ rolId: 'R002', cooperativaId }), api }
   };
   vm.runInNewContext(fs.readFileSync('frontend/src/js/coop_rotacion.js', 'utf8'), { window, Date, JSON, Set, Map, Math, String, Number, Object, Array });
@@ -107,9 +107,9 @@ function montarUI(almacen, cooperativaId = 'CP001', api) {
 test('la tabla utiliza frecuencias y números de bus de los catálogos de la cooperativa', async () => {
   const datos = new Map();
   const almacen = { getItem: k => datos.get(k), setItem: (k, v) => datos.set(k, v) };
-  const api = async path => path.endsWith('/frecuencias') ? {
-    frecuencias: [{ ID_FRE: 'F0001', CIU_ORI_FRE: 'LOJA', CIU_DES_FRE: 'CUENCA', HORA_SAL_FRE: '08:00', EST_RES: '1' }]
-  } : { flota: [{ ID_BUS: 'B0001', NUM_BUS: '040' }, { ID_BUS: 'B0002', NUM_BUS: '041' }] };
+  const frecuencias = [{ ID_FRE: 'F0001', CIU_ORI_FRE: 'LOJA', CIU_DES_FRE: 'CUENCA', HORA_SAL_FRE: '08:00', HORA_LLE_FRE: '11:00', EST_RES: '1' }];
+  const flota = [{ ID_BUS: 'B0001', NUM_BUS: '040' }, { ID_BUS: 'B0002', NUM_BUS: '041' }];
+  const api = async path => path.endsWith('/frecuencias') ? { frecuencias } : { flota };
   const get = montarUI(almacen, 'CP001', api);
   await tick();
   assert.match(get('rotacionTabla').innerHTML, /LOJA - CUENCA.*08:00/);
@@ -118,7 +118,31 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   get('rotacionFecha').value = '2026-12-02';
   get('rotacionFormFecha').events.submit({ preventDefault() {} });
   get('rotacionBtnGenerar').events.click();
-  assert.match(get('rotacionTabla').innerHTML, /<td>040<\/td>/);
+  assert.match(get('rotacionTabla').innerHTML, /data-reemplazar-bus="B0001"/);
+  const recarga = montarUI(almacen, 'CP001', api);
+  await tick();
+  assert.match(recarga('rotacionTabla').innerHTML, /02\/12/);
+  assert.match(recarga('rotacionTabla').innerHTML, /Llegada estimada 11:00/);
+  frecuencias.push({ ...frecuencias[0], ID_FRE: 'F0002', CIU_ORI_FRE: 'NUEVA' });
+  flota.push({ ID_BUS: 'B0003', NUM_BUS: '042' });
+  await recarga('window').events['coop:frecuencias-updated']();
+  assert.match(recarga('rotacionTabla').innerHTML, /NUEVA - CUENCA/);
+  recarga('rotacionTabla').events.change({ target: { dataset: { reemplazarBus: 'B0001' }, value: 'B0003' } });
+  assert.match(recarga('rotacionUnidades').innerHTML, /042.*041/);
+  assert.doesNotMatch(recarga('rotacionUnidades').innerHTML, /040/);
+});
+
+test('un bus que llega después de la siguiente salida queda en reserva', () => {
+  const grupo = { buses: ['A', 'B'], fechas: ['2026-12-01', '2026-12-02'],
+    asignaciones: { '2026-12-01': [0, 1], '2026-12-02': [0, 1] } };
+  const frecuencias = [
+    { ID_FRE: 'LARGA', HORA_SAL_FRE: '21:00', HORA_LLE_FRE: '10:00', FEC_HOR_FIN_FRE: '2026-12-01' },
+    { ID_FRE: 'CORTA', HORA_SAL_FRE: '07:00', HORA_LLE_FRE: '09:00', FEC_HOR_INI_FRE: '2026-12-02' }
+  ];
+  const plan = R.planificarTurnos(grupo, frecuencias);
+  assert.equal(plan['2026-12-01'].turnos.LARGA, 'A');
+  assert.equal(plan['2026-12-02'].turnos.CORTA, 'B');
+  assert.deepEqual(plan['2026-12-02'].reservas, ['A']);
 });
 
 test('UI: agregar 29/11, generar, guardar y recargar conserva la columna', async () => {
