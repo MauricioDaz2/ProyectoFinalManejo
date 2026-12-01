@@ -303,6 +303,7 @@
     }) : estadoInicial);
     let flota = new Map();
     let frecuencias = [];
+    let vinculadasEnBD = new Set();
     let viajesActivos = [];
     let vistaIndividual = false;
     let solicitud = 0;
@@ -335,8 +336,11 @@
 
     function frecuenciasDeLaVista(grupo) {
       if (vistaIndividual) return (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
-      const vinculadas = new Set(estado.grupos.flatMap(g => g.frecuencias || []));
-      return frecuencias.filter(f => !vinculadas.has(f.ID_FRE));
+      const vinculadasLocalmente = new Set(estado.grupos.flatMap(g => g.frecuencias || []).map(id => id.trim().toUpperCase()));
+      return frecuencias.filter(f => {
+        const id = f.ID_FRE.trim().toUpperCase();
+        return !vinculadasLocalmente.has(id) && !vinculadasEnBD.has(id);
+      });
     }
 
     function render() {
@@ -499,6 +503,9 @@
         const [catalogo, datos] = await Promise.all([global.App.api('/coop/frecuencias'), global.App.api('/coop/grupos-programacion')]);
         if (version !== solicitud) return;
         frecuencias = (catalogo.frecuencias || []).filter(f => String(f.EST_RES) === '1');
+        vinculadasEnBD = new Set((datos.grupos || []).flatMap(grupo => [
+          grupo.ID_FRE_PER, ...(grupo.TIPO === 'FRECUENCIA' ? grupo.miembros || [] : [])
+        ]).filter(id => typeof id === 'string').map(id => id.trim().toUpperCase()));
         viajesActivos = datos.enCurso || [];
         flota = new Map((datos.flota || []).map(bus => [bus.ID_BUS, bus]));
         for (const grupo of estado.grupos) {

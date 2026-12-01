@@ -166,6 +166,22 @@ test('un bus que llega después de la siguiente salida queda en reserva', () => 
   assert.deepEqual(plan['2026-12-02'].reservas, ['A']);
 });
 
+test('la hoja general excluye ambos tipos de vínculo guardados en SQL Server', async () => {
+  const frecuencias = ['LIBRE', 'BUS01', 'GRP01'].map(id => ({
+    ID_FRE: id, CIU_ORI_FRE: id, CIU_DES_FRE: 'DESTINO', EST_RES: '1'
+  }));
+  const api = async path => path.endsWith('/frecuencias') ? { frecuencias } : {
+    grupos: [
+      { TIPO: 'BUS', ID_FRE_PER: 'bus01', miembros: ['LIBRE'] },
+      { TIPO: 'FRECUENCIA', miembros: ['GRP01'] }
+    ]
+  };
+  const get = montarUI({ getItem: () => null }, 'CP001', api);
+  await tick();
+  assert.match(get('rotacionTabla').innerHTML, /LIBRE - DESTINO/);
+  assert.doesNotMatch(get('rotacionTabla').innerHTML, /(?:BUS01|GRP01) - DESTINO/);
+});
+
 test('la llegada estimada no libera una unidad cuyo viaje sigue en curso', () => {
   const grupo = { buses: ['44', '33'], fechas: ['2026-12-02'], asignaciones: { '2026-12-02': [0, 1] } };
   const frecuencia = { ID_FRE: 'GL', HORA_SAL_FRE: '15:00', HORA_LLE_FRE: '10:00' };
