@@ -6,22 +6,16 @@
   if (!usuario) return;
 
   const tablaFrecuencias = document.getElementById('tablaFrecuencias');
-  const tablaHojas = document.getElementById('tablaHojas');
   const statsFrecuencias = document.getElementById('statsFrecuencias');
   const contadorFrecuencias = document.getElementById('contadorFrecuencias');
-  const contadorHojas = document.getElementById('contadorHojas');
-  const badgeTotalHojas = document.getElementById('badgeTotalHojas');
   const avisoGlobal = document.getElementById('avisoGlobal');
 
   const btnRecargar = document.getElementById('btnRecargar');
   const btnNuevaFrecuencia = document.getElementById('btnNuevaFrecuencia');
   const btnIntercambiarRuta = document.getElementById('btnIntercambiarRuta');
-  const btnAbrirProgramacion = document.getElementById('btnAbrirProgramacion');
 
   const tabFrecuencias = document.getElementById('tabFrecuencias');
-  const tabHojas = document.getElementById('tabHojas');
   const panelFrecuencias = document.getElementById('panelFrecuencias');
-  const panelHojas = document.getElementById('panelHojas');
   const tabRotacion = document.getElementById('tabRotacion');
   const panelRotacion = document.getElementById('panelRotacion');
 
@@ -59,11 +53,8 @@
   const filtroOrigen = document.getElementById('filtroOrigen');
   const filtroDestino = document.getElementById('filtroDestino');
   const filtroEstadoFrecuencia = document.getElementById('filtroEstadoFrecuencia');
-  const filtroFrecuenciaHoja = document.getElementById('filtroFrecuenciaHoja');
-  const filtroEstadoHoja = document.getElementById('filtroEstadoHoja');
 
   let frecuencias = [];
-  let hojas = [];
   let destacadas = { disponible: false, limite: 0, usadas: 0 };
   let frecuenciaEnEdicion = null;
   let paradasEnEdicion = [];
@@ -93,30 +84,6 @@
     INACTIVA: 'Suspendida'
   }[estado] || 'Activa');
 
-  function formatearHorarioHoja(hoja) {
-    if (hoja.SALIDA_PLAN_UTC) {
-      try {
-        const ini = new Date(hoja.SALIDA_PLAN_UTC);
-        const fin = hoja.LLEGADA_PLAN_UTC ? new Date(hoja.LLEGADA_PLAN_UTC) : null;
-        const fmtFecha = new Intl.DateTimeFormat('es-EC', {
-          timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric'
-        });
-        const fmtHora = new Intl.DateTimeFormat('es-EC', {
-          timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', hour12: false
-        });
-        const fechaIni = fmtFecha.format(ini);
-        const horaIni = fmtHora.format(ini);
-        if (fin && !Number.isNaN(fin.getTime())) {
-          const fechaFin = fmtFecha.format(fin);
-          const horaFin = fmtHora.format(fin);
-          const detalleFin = fechaFin === fechaIni ? horaFin : `${fechaFin} ${horaFin}`;
-          return `<strong>${App.escapar(fechaIni)}</strong><span class="muted block-sub">${App.escapar(horaIni)} – ${App.escapar(detalleFin)}</span>`;
-        }
-        return `<strong>${App.escapar(fechaIni)}</strong><span class="muted block-sub">${App.escapar(horaIni)}</span>`;
-      } catch {}
-    }
-    return `<strong>${App.escapar(App.fecha(hoja.FEC_PRO_HOJ))}</strong><span class="muted block-sub">Sin hora fija</span>`;
-  }
 
   function todasLasCiudades() {
     const lista = [];
@@ -261,44 +228,27 @@
     actualizarEstadoRuta();
   });
 
-  function cambiarVista(vista, frecuenciaId = null) {
-    const esHojas = vista === 'hojas';
+  function cambiarVista(vista) {
     const esRotacion = vista === 'rotacion';
-    const esFrecuencias = !esHojas && !esRotacion;
+    const esFrecuencias = !esRotacion;
     tabFrecuencias?.classList?.toggle?.('active', esFrecuencias);
-    tabHojas?.classList?.toggle?.('active', esHojas);
     tabRotacion?.classList?.toggle?.('active', esRotacion);
     tabFrecuencias?.setAttribute?.('aria-selected', String(esFrecuencias));
-    tabHojas?.setAttribute?.('aria-selected', String(esHojas));
     tabRotacion?.setAttribute?.('aria-selected', String(esRotacion));
     if (panelFrecuencias) panelFrecuencias.hidden = !esFrecuencias;
-    if (panelHojas) panelHojas.hidden = !esHojas;
     if (panelRotacion) panelRotacion.hidden = !esRotacion;
 
-    if (esHojas && frecuenciaId !== null && filtroFrecuenciaHoja) {
-      filtroFrecuenciaHoja.value = frecuenciaId;
-      renderHojas();
-    }
   }
 
   tabFrecuencias?.addEventListener('click', () => cambiarVista('frecuencias'));
-  tabHojas?.addEventListener('click', () => cambiarVista('hojas'));
   tabRotacion?.addEventListener('click', () => cambiarVista('rotacion'));
 
-  btnAbrirProgramacion?.addEventListener('click', () => {
-    const panel = document.getElementById('coopAssignment');
-    if (!panel || panel.hidden) return;
-    panel.open = true;
-    panel.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-  });
 
   function actualizarStatsFrecuencias() {
     const total = frecuencias.length;
     const activas = frecuencias.filter((f) => f.EST_RES === '1').length;
     const suspendidas = total - activas;
-    const totalHojas = hojas.length || frecuencias.reduce((suma, f) => suma + (Number(f.TOTAL_HOJAS) || 0), 0);
 
-    if (badgeTotalHojas) badgeTotalHojas.textContent = String(totalHojas);
 
     statsFrecuencias.innerHTML = `
       <article class="stat-card">
@@ -322,24 +272,7 @@
           <div class="stat-value">${App.numero(suspendidas)}</div>
         </div>
       </article>
-      <article class="stat-card stat-card-action" id="cardHojasProgramadas" role="button" tabindex="0" title="Ver listado de hojas programadas">
-        <div class="stat-icon" aria-hidden="true">▤</div>
-        <div class="stat-copy">
-          <div class="stat-label">Hojas programadas</div>
-          <div class="stat-value">${App.numero(totalHojas)}</div>
-          <div class="stat-hint">Ver listado →</div>
-        </div>
-      </article>`;
-
-    const cardHojas = document.getElementById('cardHojasProgramadas');
-    const abrirHojas = () => cambiarVista('hojas', '');
-    cardHojas?.addEventListener('click', abrirHojas);
-    cardHojas?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        abrirHojas();
-      }
-    });
+    `;
   }
 
   function actualizarSelectCategorias(actual = '') {
@@ -469,15 +402,6 @@
     renderListaParadasIntermedias();
   });
 
-  function poblarFiltroFrecuenciasHojas() {
-    if (!filtroFrecuenciaHoja) return;
-    const previa = filtroFrecuenciaHoja.value;
-    filtroFrecuenciaHoja.replaceChildren(
-      new Option('Todas las frecuencias', ''),
-      ...frecuencias.map((f) => new Option(`${f.CIU_ORI_FRE} → ${f.CIU_DES_FRE}${f.HORA_SAL_FRE ? ` · ${String(f.HORA_SAL_FRE).slice(0, 5)}` : ""}`, f.ID_FRE))
-    );
-    filtroFrecuenciaHoja.value = frecuencias.some((f) => f.ID_FRE === previa) ? previa : '';
-  }
 
   const esDestacada = (f) => f.ES_DESTACADA === true || f.ES_DESTACADA === 1 || f.ES_DESTACADA === '1';
 
@@ -522,7 +446,7 @@
 
     if (filtradas.length === 0) {
       tablaFrecuencias.innerHTML = `
-        <tr><td colspan="8">
+        <tr><td colspan="7">
           <div class="empty-state">
             <div class="empty-icon">⇄</div>
             <h3>Sin frecuencias registradas</h3>
@@ -541,7 +465,6 @@
       const claseEstado = f.EST_VIGENCIA === 'VIGENTE' || (!f.EST_VIGENCIA && activa)
         ? 'badge-success'
         : (f.EST_VIGENCIA === 'PENDIENTE' ? 'badge-info' : 'badge-neutral');
-      const totalHojas = Number(f.TOTAL_HOJAS) || 0;
 
       const horaSal = String(f.HORA_SAL_FRE || '08:00').slice(0, 5);
       const horaLle = f.HORA_LLE_FRE ? String(f.HORA_LLE_FRE).slice(0, 5) : '';
@@ -567,11 +490,6 @@
           <td class="mono">${App.escapar(f.NUM_RES_FRE || '—')}</td>
           <td class="nowrap">${App.fecha(f.FEC_HOR_INI_FRE)}<span class="muted block-sub">hasta ${fin}</span></td>
           <td>${categoria !== '—' ? `<span class="badge badge-info">${App.escapar(categoria)}</span>` : '<span class="muted">—</span>'}</td>
-          <td>
-            <button type="button" class="btn-hojas-link" data-ver-hojas="${App.escapar(f.ID_FRE)}" title="Ver hojas programadas de esta frecuencia">
-              ${App.numero(totalHojas)} ${totalHojas === 1 ? 'hoja' : 'hojas'}
-            </button>
-          </td>
           <td><span class="badge ${claseEstado}">${App.escapar(estadoEtiqueta)}</span></td>
           <td>
             <div class="actions">
@@ -587,135 +505,22 @@
     }).join('');
   }
 
-  function renderHojas() {
-    if (!tablaHojas) return;
-    const idFre = filtroFrecuenciaHoja?.value || '';
-    const estado = filtroEstadoHoja?.value || '';
-
-    const filtradas = hojas.filter((h) => {
-      if (idFre && h.ID_FRE_PER !== idFre) return false;
-      if (estado) {
-        const actual = String(h.EST_VIA_HOJ || '').toUpperCase();
-        if (estado === 'PROGRAMADA' ? !['PROGRAMADA', 'PROGRAMADO'].includes(actual) : actual !== estado) return false;
-      }
-      return true;
-    });
-
-    if (contadorHojas) {
-      contadorHojas.textContent = `${filtradas.length} hoja${filtradas.length === 1 ? '' : 's'} programada${filtradas.length === 1 ? '' : 's'}`;
-    }
-
-    if (filtradas.length === 0) {
-      tablaHojas.innerHTML = `
-        <tr><td colspan="8">
-          <div class="empty-state">
-            <div class="empty-icon">▤</div>
-            <h3>Sin hojas de ruta programadas</h3>
-            <p>${hojas.length === 0 ? 'Usa "Programar salidas con chofer y controlador" arriba para crear tu primera salida.' : 'No hay hojas que coincidan con los filtros seleccionados.'}</p>
-          </div>
-        </td></tr>`;
-      return;
-    }
-
-    const puedeCancelar = permitido('rutas');
-    tablaHojas.innerHTML = filtradas.map((h) => {
-      const est = String(h.EST_VIA_HOJ || 'PROGRAMADA').toUpperCase();
-      const claseEstado = est === 'PROGRAMADA' || est === 'PROGRAMADO'
-        ? 'badge-info'
-        : (est === 'EN CURSO' ? 'badge-warning' : (est === 'FINALIZADA' ? 'badge-success' : 'badge-neutral'));
-      const chofer = h.NOM_CHOFER ? `${h.NOM_CHOFER} ${h.APE_CHOFER || ''}`.trim() : 'Sin asignar';
-      const controlador = h.NOM_CONTROLADOR ? `${h.NOM_CONTROLADOR} ${h.APE_CONTROLADOR || ''}`.trim() : 'Sin asignar';
-      const vendidos = Number(h.BOLETOS_VENDIDOS) || 0;
-      const asientos = Number(h.TOTAL_ASIENTOS) || 0;
-      const cancelable = puedeCancelar && (est === 'PROGRAMADA' || est === 'PROGRAMADO') && vendidos === 0;
-
-      return `
-        <tr data-hoja="${App.escapar(h.ID_HOJ)}">
-
-          <td>
-            <div class="cell-main">
-              <strong>${App.escapar(h.CIU_ORI_FRE)} → ${App.escapar(h.CIU_DES_FRE)}</strong>
-              ${h.OBS_HOJ ? `<span class="muted">${App.escapar(h.OBS_HOJ)}</span>` : ''}
-            </div>
-          </td>
-          <td class="nowrap">${formatearHorarioHoja(h)}</td>
-          <td>
-            <div class="cell-main">
-              <strong>Bus ${App.escapar(h.NUM_BUS || '—')}</strong>
-              <span class="mono">${App.escapar(h.PLA_BUS || '—')}</span>
-            </div>
-          </td>
-          <td>
-            <div class="cell-main">
-              <span><strong>Chofer:</strong> ${App.escapar(chofer)}</span>
-              <span><strong>Control:</strong> ${App.escapar(controlador)}</span>
-            </div>
-          </td>
-          <td class="nowrap"><strong>${App.numero(vendidos)}</strong> / ${App.numero(asientos)}</td>
-          <td><span class="badge ${claseEstado}">${App.escapar(est)}</span></td>
-          <td>
-            <div class="actions">
-              ${cancelable ? `<button class="btn btn-danger-soft btn-sm" type="button" data-cancelar-hoja="${App.escapar(h.ID_HOJ)}">Cancelar</button>` : '<span class="muted">—</span>'}
-            </div>
-          </td>
-        </tr>`;
-    }).join('');
-  }
 
   async function cargarFrecuencias() {
-    tablaFrecuencias.innerHTML = `<tr class="loading-row"><td colspan="8"><span class="spinner"></span>Cargando frecuencias…</td></tr>`;
+    tablaFrecuencias.innerHTML = `<tr class="loading-row"><td colspan="7"><span class="spinner"></span>Cargando frecuencias…</td></tr>`;
     try {
       const datos = await App.api('/coop/frecuencias');
       frecuencias = datos.frecuencias || [];
       destacadas = datos.destacadas || { disponible: false, limite: 0, usadas: 0 };
       renderCupoDestacadas();
-      poblarFiltroFrecuenciasHojas();
       actualizarStatsFrecuencias();
       renderFrecuencias();
     } catch (error) {
-      tablaFrecuencias.innerHTML = `<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">!</div><h3>No se pudieron cargar las frecuencias</h3><p>${App.escapar(error.message)}</p></div></td></tr>`;
+      tablaFrecuencias.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">!</div><h3>No se pudieron cargar las frecuencias</h3><p>${App.escapar(error.message)}</p></div></td></tr>`;
     }
   }
 
-  async function cargarHojas() {
-    if (!tablaHojas) return;
-    if (!permitido('salidas')) {
-      hojas = [];
-      tablaHojas.innerHTML = `<tr><td colspan="8"><div class="empty-state"><h3>Sin permiso para consultar salidas</h3><p>Tu cuenta no tiene habilitado el módulo de salidas.</p></div></td></tr>`;
-      return;
-    }
-    tablaHojas.innerHTML = `<tr class="loading-row"><td colspan="8"><span class="spinner"></span>Cargando hojas programadas…</td></tr>`;
-    try {
-      const datos = await App.api('/coop/hojas-ruta');
-      hojas = datos.hojas || [];
-      actualizarStatsFrecuencias();
-      renderHojas();
-    } catch (error) {
-      tablaHojas.innerHTML = `<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">!</div><h3>No se pudieron cargar las hojas programadas</h3><p>${App.escapar(error.message)}</p></div></td></tr>`;
-    }
-  }
 
-  async function cancelarHoja(id) {
-    const hoja = hojas.find((item) => item.ID_HOJ === id);
-    if (!hoja) return;
-    const confirmado = await App.confirmar({
-      titulo: 'Cancelar hoja de ruta',
-      mensaje: `¿Seguro que deseas cancelar la salida ${hoja.ID_HOJ} (${hoja.CIU_ORI_FRE} → ${hoja.CIU_DES_FRE})?`,
-      aceptar: 'Cancelar salida',
-      peligro: true
-    });
-    if (!confirmado) return;
-    try {
-      await App.api(`/coop/hojas-ruta/${encodeURIComponent(id)}/estado`, {
-        method: 'PATCH',
-        body: { EST_VIA_HOJ: 'CANCELADA' }
-      });
-      App.aviso('Hoja de ruta cancelada.', 'success');
-      await Promise.all([cargarHojas(), cargarFrecuencias()]);
-    } catch (error) {
-      App.aviso(error.message, 'error');
-    }
-  }
 
   async function prepararSelectorUbicaciones(frecuencia = null) {
     for (const lado of ['origen', 'destino']) {
@@ -912,11 +717,6 @@
   }
 
   tablaFrecuencias.addEventListener('click', (evento) => {
-    const verHojas = evento.target.closest('button[data-ver-hojas]');
-    if (verHojas) {
-      cambiarVista('hojas', verHojas.dataset.verHojas);
-      return;
-    }
     const boton = evento.target.closest('button[data-accion-frecuencia]');
     if (!boton) return;
     const accion = boton.dataset.accionFrecuencia;
@@ -927,23 +727,17 @@
     if (accion === 'destacar') alternarDestacada(id);
   });
 
-  tablaHojas?.addEventListener('click', (evento) => {
-    const btn = evento.target.closest('button[data-cancelar-hoja]');
-    if (btn) cancelarHoja(btn.dataset.cancelarHoja);
-  });
 
   btnNuevaFrecuencia.addEventListener('click', abrirNuevaFrecuencia);
   formFrecuencia.addEventListener('submit', guardarFrecuencia);
-  btnRecargar.addEventListener('click', () => Promise.all([cargarFrecuencias(), cargarHojas(), cargarCategoriasOperativas()]));
+  btnRecargar.addEventListener('click', () => Promise.all([cargarFrecuencias(), cargarCategoriasOperativas()]));
   filtroOrigen.addEventListener('input', App.debounce(renderFrecuencias, 200));
   filtroDestino.addEventListener('input', App.debounce(renderFrecuencias, 200));
   filtroEstadoFrecuencia.addEventListener('change', renderFrecuencias);
-  filtroFrecuenciaHoja?.addEventListener('change', renderHojas);
-  filtroEstadoHoja?.addEventListener('change', renderHojas);
 
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('coop:hojas-updated', () => {
-      Promise.all([cargarHojas(), cargarFrecuencias()]);
+      cargarFrecuencias();
     });
   }
 
@@ -956,6 +750,6 @@
     btnNuevaFrecuencia.hidden = true;
     aviso('No tienes permisos asignados para gestionar rutas y frecuencias.', 'warning');
   } else {
-    await Promise.all([cargarFrecuencias(), cargarHojas(), cargarCategoriasOperativas()]);
+    await Promise.all([cargarFrecuencias(), cargarCategoriasOperativas()]);
   }
 })();

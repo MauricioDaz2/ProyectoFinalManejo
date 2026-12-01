@@ -88,7 +88,7 @@ test('el lote reutiliza el UUID ante fallos y conserva el formulario anterior si
   assert.match(script, /lotesDisponibles/);
   assert.match(script, /singleAssignment/);
   for (const id of ['batchForm', 'batchFrequency', 'batchStart', 'batchEnd', 'batchRows', 'batchSubmit']) {
-    assert.ok(html.includes(`id="${id}"`), `Falta ${id} en el HTML`);
+    assert.ok(!html.includes(`id="${id}"`), `El formulario retirado conserva ${id}`);
   }
 });
 

@@ -90,13 +90,9 @@ test('RFC-000078: formulario simplificado de frecuencias usa provincia/ciudad si
 
     await new Promise(setImmediate);
 
-    // Pestaña de hojas programadas muestra las hojas cargadas
-    assert.equal(get('badgeTotalHojas').textContent, '1');
-    assert.match(get('tablaHojas').innerHTML, /H0001/);
-    assert.match(get('tablaHojas').innerHTML, /Chofer Demo/);
-    get('tabHojas').events.click();
-    assert.equal(get('panelHojas').hidden, false);
-    assert.equal(get('panelFrecuencias').hidden, true);
+    assert.doesNotMatch(html, /id="(?:tabHojas|panelHojas|coopAssignment)"/);
+    get('tabRotacion').events.click();
+    assert.equal(get('panelRotacion').hidden, false);
     get('tabFrecuencias').events.click();
     assert.equal(get('panelFrecuencias').hidden, false);
 

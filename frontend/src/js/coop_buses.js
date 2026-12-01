@@ -343,6 +343,8 @@
             <button class="btn btn-secondary btn-sm" type="button" data-accion="editar" data-id="${App.escapar(bus.ID_BUS)}">Editar</button>
             ${cc02Disponible ? `<button class="btn btn-secondary btn-sm" type="button" data-accion="categorias" data-id="${App.escapar(bus.ID_BUS)}">Categoría</button>` : ''}
             <button class="btn btn-secondary btn-sm" type="button" data-accion="asientos" data-id="${App.escapar(bus.ID_BUS)}">Plantilla de asientos</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-accion="chofer" data-id="${App.escapar(bus.ID_BUS)}">Añadir Chofer</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-accion="controlador" data-id="${App.escapar(bus.ID_BUS)}">Añadir Controlador</button>
             <select class="filter-select" data-estado-bus="${App.escapar(bus.ID_BUS)}" aria-label="Cambiar estado de la unidad ${App.escapar(bus.NUM_BUS)}">
               ${opcionesEstado(bus.EST_BUS)}
             </select>
@@ -531,6 +533,62 @@
       await App.api('/coop/plantillas-bus/'+id,{method:'DELETE'});
       await loadTemplates();App.aviso('Plantilla eliminada.','success');
     }catch(error){App.aviso(error.message,'error');}
+  });
+
+  const formTripulacion = document.getElementById('formTripulacionBus');
+  const camposTripulacion = document.getElementById('camposTripulacionBus');
+
+  async function abrirTripulacion(id, accion) {
+    const bus = buses.find(item => item.ID_BUS === id);
+    if (!bus || !formTripulacion) return;
+    const esChofer = accion === 'chofer';
+    const campos = esChofer ? { ID_CHO_1: 'Chofer principal', ID_CHO_2: 'Chofer suplente' }
+      : { ID_CON_DEF: 'Controlador' };
+    try {
+      const { personal } = await App.api('/coop/plantillas-bus');
+      const opciones = personal.filter(item => item.ID_ROL_PER === (esChofer ? 'R006' : 'R004'));
+      camposTripulacion.replaceChildren();
+      for (const [campo, titulo] of Object.entries(campos)) {
+        const label = document.createElement('label');
+        label.className = 'field';
+        label.textContent = titulo;
+        const select = document.createElement('select');
+        select.name = campo;
+        select.append(option('', 'Sin asignar'), ...opciones.map(item => option(item.ID_USU, [item.NOM_USU, item.APE_USU].join(' '))));
+        if (bus[campo] && !opciones.some(item => item.ID_USU === bus[campo])) {
+          select.append(option(bus[campo], 'Asignación anterior'));
+        }
+        select.value = bus[campo] || '';
+        select.dataset.original = select.value;
+        label.append(select);
+        camposTripulacion.append(label);
+      }
+      formTripulacion.dataset.bus = id;
+      document.getElementById('tituloTripulacionBus').textContent = 'Tripulación de la unidad ' + bus.NUM_BUS;
+      App.abrirModal('modalTripulacionBus');
+    } catch (error) {
+      App.aviso(error.message, 'error');
+    }
+  }
+
+  formTripulacion?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = formTripulacion.querySelector('[type=submit]');
+    const body = Object.fromEntries([...camposTripulacion.querySelectorAll('select')]
+      .filter(select => select.value !== select.dataset.original)
+      .map(select => [select.name, select.value || null]));
+    App.textoBoton(button, 'Guardando…');
+    try {
+      if (Object.keys(body).length) {
+        await App.api('/coop/buses/' + encodeURIComponent(formTripulacion.dataset.bus) + '/tripulacion', { method: 'PUT', body });
+        await cargar();
+      }
+      App.cerrarModal('modalTripulacionBus');
+    } catch (error) {
+      App.aviso(error.message, 'error');
+    } finally {
+      App.restaurarBoton(button);
+    }
   });
 
   function abrirNuevoBus() {
@@ -1040,6 +1098,7 @@
     const id = boton.dataset.id;
     if (accion === 'nuevo') abrirNuevoBus();
     if (accion === 'editar') abrirEdicion(id);
+    if (accion === 'chofer' || accion === 'controlador') abrirTripulacion(id, accion);
     if (accion === 'categorias') abrirCategorias(id);
     if (accion === 'asientos') abrirAsientos(id);
     if (accion === 'baja') darDeBaja(id);

@@ -290,6 +290,17 @@
   </div>
 
   <!-- Modal de categoría operativa única -->
+  <div class="modal" id="modalTripulacionBus" hidden>
+    <form class="modal-card" id="formTripulacionBus" role="dialog" aria-modal="true" aria-labelledby="tituloTripulacionBus">
+      <header class="modal-header">
+        <h2 id="tituloTripulacionBus"></h2>
+        <button type="button" class="modal-close" data-cerrar-modal aria-label="Cerrar">&times;</button>
+      </header>
+      <div class="modal-body" id="camposTripulacionBus"></div>
+      <footer class="modal-footer"><button class="btn btn-primary" type="submit">Guardar</button></footer>
+    </form>
+  </div>
+
   <div class="modal" id="modalCategoriasBus" hidden>
     <div class="modal-backdrop" data-cerrar-modal></div>
     <div class="modal-card modal-small" role="dialog" aria-modal="true" aria-labelledby="tituloModalCategoriasBus">

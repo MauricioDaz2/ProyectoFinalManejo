@@ -85,4 +85,22 @@ const handle = action => async (req,res) => {
             ? error.message : duplicate ? 'Ya existe una plantilla con ese nombre.' : 'No se pudo acceder a las plantillas del bus.'});
     }
 };
-module.exports = { updateCrew, handle, list, save, remove };
+
+async function assignCrew(user, id, body) {
+    const db = await conectarBD();
+    const tx = new sql.Transaction(db);
+    await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+        const bus = await company(tx, user.cooperativaId).input('bus', sql.VarChar(5), id)
+            .query('SELECT ID_BUS FROM dbo.BUSES WITH (UPDLOCK) WHERE ID_BUS=@bus AND ID_COP_PER=@company');
+        if (!bus.recordset.length) throw fail(404, 'Bus no disponible.');
+        await updateCrew(tx, id, user.cooperativaId, body);
+        await tx.commit();
+        return {};
+    } catch (error) {
+        await tx.rollback().catch(() => {});
+        if (error.number === 51701) throw fail(400, 'Los dos choferes deben ser distintos.');
+        throw error;
+    }
+}
+module.exports = { updateCrew, assignCrew, handle, list, save, remove };
