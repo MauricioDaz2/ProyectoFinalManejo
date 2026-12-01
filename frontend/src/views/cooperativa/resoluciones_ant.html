@@ -141,10 +141,12 @@
                 <label for="rotacionNombreGrupo">Nombre</label>
                 <input type="text" id="rotacionNombreGrupo" maxlength="40">
               </div>
-              <div class="rotacion-campo"><label for="rotacionBus1">Bus número 1</label><input type="text" id="rotacionBus1" maxlength="10" inputmode="numeric" required></div>
-              <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><input type="text" id="rotacionBus2" maxlength="10" inputmode="numeric" required></div>
-              <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><input type="text" id="rotacionBus3" maxlength="10" inputmode="numeric"></div>
-              <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><input type="text" id="rotacionBus4" maxlength="10" inputmode="numeric"></div>
+              <div class="rotacion-campo"><label for="rotacionBus1">Bus número 1</label><select id="rotacionBus1" required></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus2">Bus número 2</label><select id="rotacionBus2" required></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus3">Bus número 3</label><select id="rotacionBus3"></select></div>
+              <div class="rotacion-campo"><label for="rotacionBus4">Bus número 4</label><select id="rotacionBus4"></select></div>
+              <label class="rotacion-campo">Primera salida<select id="rotacionFrecuencia1" required></select></label>
+              <label class="rotacion-campo">Segunda salida<select id="rotacionFrecuencia2"></select></label>
               <div class="rotacion-form-acciones">
                 <button class="btn btn-secondary btn-sm" type="button" id="rotacionNuevoGrupo">+ Nuevo grupo</button>
                 <button class="btn btn-primary btn-sm" type="submit">Guardar grupo</button>

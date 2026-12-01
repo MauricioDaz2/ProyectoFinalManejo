@@ -84,7 +84,7 @@ test('persistencia aislada por cooperativa y tolerante a datos corruptos', () =>
   assert.equal(R.grupoActivo(R.cargar(almacen, 'CP003')).fechas.length, 4);
 });
 
-function montarUI(almacen, cooperativaId = 'CP001') {
+function montarUI(almacen, cooperativaId = 'CP001', api) {
   const nodes = new Map();
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, {
@@ -97,11 +97,29 @@ function montarUI(almacen, cooperativaId = 'CP001') {
   const window = {
     document: { readyState: 'complete', getElementById: (id) => (id === 'rotacionApp' || nodes.has(id) || id.startsWith('rotacion') ? get(id) : null) },
     localStorage: almacen,
-    App: { sesion: () => ({ rolId: 'R002', cooperativaId }) }
+    addEventListener() {},
+    App: { sesion: () => ({ rolId: 'R002', cooperativaId }), api }
   };
   vm.runInNewContext(fs.readFileSync('frontend/src/js/coop_rotacion.js', 'utf8'), { window, Date, JSON, Set, Map, Math, String, Number, Object, Array });
   return get;
 }
+
+test('la tabla utiliza frecuencias y números de bus de los catálogos de la cooperativa', async () => {
+  const datos = new Map();
+  const almacen = { getItem: k => datos.get(k), setItem: (k, v) => datos.set(k, v) };
+  const api = async path => path.endsWith('/frecuencias') ? {
+    frecuencias: [{ ID_FRE: 'F0001', CIU_ORI_FRE: 'LOJA', CIU_DES_FRE: 'CUENCA', HORA_SAL_FRE: '08:00', EST_RES: '1' }]
+  } : { flota: [{ ID_BUS: 'B0001', NUM_BUS: '040' }, { ID_BUS: 'B0002', NUM_BUS: '041' }] };
+  const get = montarUI(almacen, 'CP001', api);
+  await tick();
+  assert.match(get('rotacionTabla').innerHTML, /LOJA - CUENCA.*08:00/);
+  assert.doesNotMatch(get('rotacionTabla').innerHTML, /Ambato|Quito|25\/11/);
+  assert.match(get('rotacionUnidades').innerHTML, /040.*041/);
+  get('rotacionFecha').value = '2026-12-02';
+  get('rotacionFormFecha').events.submit({ preventDefault() {} });
+  get('rotacionBtnGenerar').events.click();
+  assert.match(get('rotacionTabla').innerHTML, /<td>040<\/td>/);
+});
 
 test('UI: agregar 29/11, generar, guardar y recargar conserva la columna', async () => {
   const datos = new Map();

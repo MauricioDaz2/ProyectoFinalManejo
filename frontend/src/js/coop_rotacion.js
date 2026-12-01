@@ -110,6 +110,7 @@
         id: g.id,
         nombre: String(g.nombre || g.id).slice(0, 40),
         buses: g.buses.map(normalizarBus),
+        frecuencias: Array.isArray(g.frecuencias) ? g.frecuencias.filter(id => typeof id === 'string').slice(0, 2) : [],
         fechas,
         asignaciones
       });
@@ -198,14 +199,14 @@
     return id ? PREFIJO_CLAVE + id : null;
   }
 
-  function cargar(almacen, cooperativaId) {
+  function cargar(almacen, cooperativaId, inicial = estadoInicial) {
     const clave = claveAlmacen(cooperativaId);
-    if (!clave || !almacen) return estadoInicial();
+    if (!clave || !almacen) return inicial();
     try {
       const crudo = almacen.getItem(clave);
-      return (crudo && sanearEstado(JSON.parse(crudo))) || estadoInicial();
+      return (crudo && sanearEstado(JSON.parse(crudo))) || inicial();
     } catch {
-      return estadoInicial();
+      return inicial();
     }
   }
 
@@ -249,7 +250,14 @@
     let almacen = null;
     try { almacen = global.localStorage; } catch { almacen = null; }
 
-    let estado = cargar(almacen, cooperativaId);
+    const usarCatalogo = typeof global.App?.api === 'function';
+    const estado = cargar(almacen, cooperativaId, usarCatalogo ? () => ({
+      version: VERSION, grupoActivo: 'G1',
+      grupos: [{ id: 'G1', nombre: 'Grupo 1', buses: [], fechas: [], asignaciones: {} }]
+    }) : estadoInicial);
+    let flota = new Map();
+    let frecuencias = [];
+    let solicitud = 0;
 
     const el = (id) => doc.getElementById(id);
     const tabla = el('rotacionTabla');
@@ -262,6 +270,8 @@
     const selectGrupo = el('rotacionSelectGrupo');
     const inputNombre = el('rotacionNombreGrupo');
     const inputsBus = [0, 1, 2, 3].map((i) => el(`rotacionBus${i + 1}`));
+    const inputsFrecuencia = usarCatalogo ? [el('rotacionFrecuencia1'), el('rotacionFrecuencia2')] : [];
+    const controles = ['rotacionBtnFecha', 'rotacionBtnGrupo', 'rotacionBtnGenerar', 'rotacionBtnGuardar'].map(el);
     let editandoId = null;
 
     function mostrar(resultado) {
@@ -273,20 +283,28 @@
 
     function render() {
       const grupo = grupoActivo(estado);
+      const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
       if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
-      const filas = FILAS.map((fila, i) => {
+      const filas = FILAS.map((modelo, i) => {
+        const frecuencia = usarCatalogo && i < 2 ? frecuencias.find(f => f.ID_FRE === grupo.frecuencias?.[i]) : null;
+        const fila = usarCatalogo && i < 2 ? {
+          id: modelo.id,
+          titulo: frecuencia ? frecuencia.CIU_ORI_FRE + ' - ' + frecuencia.CIU_DES_FRE : 'Salida ' + (i + 1),
+          hora: frecuencia?.HORA_SAL_FRE?.slice(0, 5)
+        } : modelo;
         const celdas = grupo.fechas.map((f) => {
           const col = grupo.asignaciones[f];
-          return esColumnaCompleta(col, grupo.buses.length) && i < grupo.buses.length
-            ? `<td>${escapar(grupo.buses[col[i]])}</td>`
+          const numero = esColumnaCompleta(col, grupo.buses.length) ? numeroBus(grupo.buses[col[i]]) : null;
+          return numero != null
+            ? `<td>${escapar(numero)}</td>`
             : '<td class="rotacion-vacia" aria-label="Sin asignar">—</td>';
         }).join('');
         const hora = fila.hora ? `<span class="rotacion-hora">${escapar(fila.hora)}</span>` : '';
         return `<tr data-fila="${fila.id}"><th scope="row"><strong>${escapar(fila.titulo)}</strong>${hora}</th>${celdas}</tr>`;
       }).join('');
       tabla.innerHTML = `<thead><tr><th scope="col">Origen - Destino / Hora</th>${cabecera}</tr></thead><tbody>${filas}</tbody>`;
-      unidades.innerHTML = grupo.buses.map((b, i) => `<li>Bus número ${i + 1}: <strong>${escapar(b)}</strong></li>`).join('');
+      unidades.innerHTML = grupo.buses.map((b, i) => `<li>Bus número ${i + 1}: <strong>${escapar(numeroBus(b) ?? 'No disponible')}</strong></li>`).join('');
       if (selectGrupo) {
         selectGrupo.innerHTML = estado.grupos.map((g) => `<option value="${escapar(g.id)}"${g.id === grupo.id ? ' selected' : ''}>${escapar(g.nombre)}</option>`).join('');
       }
@@ -295,7 +313,17 @@
     function abrirFormGrupo(grupo) {
       editandoId = grupo ? grupo.id : null;
       if (inputNombre) inputNombre.value = grupo ? grupo.nombre : `Grupo ${estado.grupos.length + 1}`;
-      inputsBus.forEach((input, i) => { if (input) input.value = grupo ? grupo.buses[i] : ''; });
+      inputsBus.forEach((input, i) => {
+        if (!input) return;
+        if (usarCatalogo) input.innerHTML = '<option value="">Selecciona un bus</option>' + [...flota.values()]
+          .map(bus => `<option value="${escapar(bus.ID_BUS)}">${escapar(bus.NUM_BUS)} · ${escapar(bus.PLA_BUS)}</option>`).join('');
+        input.value = grupo?.buses[i] || '';
+      });
+      inputsFrecuencia.forEach((input, i) => {
+        input.innerHTML = '<option value="">Selecciona una frecuencia</option>' + frecuencias.map(f =>
+          `<option value="${escapar(f.ID_FRE)}">${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)} · ${escapar(f.HORA_SAL_FRE || '')}</option>`).join('');
+        input.value = grupo?.frecuencias?.[i] || '';
+      });
       if (formGrupo) formGrupo.hidden = false;
       if (formFecha) formFecha.hidden = true;
     }
@@ -327,14 +355,27 @@
 
     formGrupo?.addEventListener('submit', (e) => {
       e.preventDefault();
+      const rutas = inputsFrecuencia.map(input => input.value).filter(Boolean);
+      if (usarCatalogo && (!rutas.length || new Set(rutas).size !== rutas.length)) {
+        mostrar({ ok: false, mensaje: 'Selecciona una o dos frecuencias distintas.' });
+        return;
+      }
       const r = guardarGrupo(estado, { id: editandoId, nombre: inputNombre?.value, buses: inputsBus.map((i) => i?.value) });
       mostrar(r);
-      if (r.ok) { formGrupo.hidden = true; render(); }
+      if (r.ok) {
+        if (usarCatalogo) grupoActivo(estado).frecuencias = rutas;
+        formGrupo.hidden = true;
+        render();
+      }
     });
 
     el('rotacionCancelarGrupo')?.addEventListener('click', () => { if (formGrupo) formGrupo.hidden = true; });
 
     el('rotacionBtnGenerar')?.addEventListener('click', () => {
+      if (usarCatalogo && !grupoActivo(estado).frecuencias?.length) {
+        mostrar({ ok: false, mensaje: 'Registra una frecuencia activa para generar la rotación.' });
+        return;
+      }
       const r = generar(grupoActivo(estado));
       mostrar(r);
       if (r.ok) render();
@@ -342,7 +383,43 @@
 
     el('rotacionBtnGuardar')?.addEventListener('click', () => mostrar(guardar(almacen, cooperativaId, estado)));
 
-    render();
+    async function actualizarCatalogo() {
+      const version = ++solicitud;
+      try {
+        const [catalogo, datos] = await Promise.all([global.App.api('/coop/frecuencias'), global.App.api('/coop/grupos-programacion')]);
+        if (version !== solicitud) return;
+        frecuencias = (catalogo.frecuencias || []).filter(f => String(f.EST_RES) === '1');
+        flota = new Map((datos.flota || []).map(bus => [bus.ID_BUS, bus]));
+        for (const grupo of estado.grupos) {
+          const identificadores = grupo.buses.map(id => {
+            if (flota.has(id)) return id;
+            const coincidencias = [...flota.values()].filter(bus => bus.NUM_BUS === id);
+            return coincidencias.length === 1 ? coincidencias[0].ID_BUS : null;
+          });
+          if (identificadores.some(id => !id) || new Set(identificadores).size !== identificadores.length) {
+            grupo.buses = [...new Set(identificadores.filter(Boolean))];
+            grupo.asignaciones = {};
+          } else grupo.buses = identificadores;
+          if (!grupo.buses.length) grupo.buses = [...flota.keys()].slice(0, 4);
+          grupo.frecuencias = (grupo.frecuencias || []).filter(id => frecuencias.some(f => f.ID_FRE === id));
+          if (!grupo.frecuencias.length) grupo.frecuencias = frecuencias.slice(0, 2).map(f => f.ID_FRE);
+        }
+        for (const boton of controles) if (boton) boton.disabled = false;
+        render();
+        if (!frecuencias.length || flota.size < 2) {
+          mostrar({ ok: false, mensaje: 'La rotación requiere al menos una frecuencia activa y dos buses disponibles de la cooperativa.' });
+        }
+      } catch (error) {
+        if (version === solicitud) mostrar({ ok: false, mensaje: error.message || 'No se pudo consultar la cooperativa.' });
+      }
+    }
+
+    if (usarCatalogo) {
+      for (const boton of controles) if (boton) boton.disabled = true;
+      el('tabRotacion')?.addEventListener('click', actualizarCatalogo);
+      global.addEventListener('coop:frecuencias-updated', actualizarCatalogo);
+      await actualizarCatalogo();
+    } else render();
   }
 
   if (global.document) {
