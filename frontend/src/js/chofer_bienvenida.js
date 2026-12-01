@@ -36,6 +36,7 @@
   if(panelActual==='finanzas')loadFinance();
  }
  let quote, seat, financeTrip, sendingSale=false, sendingExpense=false;
+ const timedMode=()=>role==='R006'&&$('workSaleMode').value==='parada';
  const saleForm=()=>$('workSaleFields');
  const expenseForm=()=>$('workExpenseFields');
  const usd=value=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(value);
@@ -53,6 +54,7 @@
  }
  function renderSaleSeats({asientos,plantilla}){
   const map=$('workSaleSeats');
+  const porTiempo=timedMode();
   if (typeof SeatPlan !== 'undefined') {
    for (const floor of new Set(asientos.map(item => item.PIS_ASI))) {
     const seats = asientos.filter(item => item.PIS_ASI === floor).map((item, i) => ({
@@ -61,8 +63,18 @@
     }));
     const plan = element('div');
     plan.className = 'work-seat-scroll';
-    plan.innerHTML = SeatPlan.render(plantilla, floor, seats, (item, cell) =>
-     SeatPlan.button(item, 'data-sale-seat', item.libre, false, cell));
+    plan.innerHTML = SeatPlan.render(plantilla, floor, seats, (item, cell) => {
+     if(!porTiempo)return SeatPlan.button(item, 'data-sale-seat', item.libre, item.ID_ASI===seat, cell);
+     const timer=quote.cronometros?.find(t=>t.asiento===item.ID_ASI);
+     const action=timer ? timer.fin?'cobrar':'finalizar' : item.libre&&quote.disponible&&quote.conParadas?'iniciar':null;
+     const face=SeatPlan.button(item,null,item.libre,false,cell);
+     if(!action)return face;
+     const texto=action==='iniciar'?'Iniciar tramo':action==='finalizar'?'Finalizar tramo':'Cobrar '+usd(Number(timer.centavos)/100);
+     return `<div class="work-timed-seat">${face}<button type="button" data-timed-action="${action}" data-timed-seat="${encodeURIComponent(item.ID_ASI)}">${texto}</button></div>`;
+    });
+    for(const button of plan.querySelectorAll('[data-timed-action]')){
+     button.addEventListener('click',()=>operarTramo(decodeURIComponent(button.dataset.timedSeat),button.dataset.timedAction));
+    }
     map.append(element('h3', 'Piso ' + floor), plan);
    }
    for (const button of map.querySelectorAll('[data-sale-seat]')) {
@@ -120,6 +132,25 @@
    }
   }
  }
+ async function operarTramo(asiento,accion){
+  if(sendingSale||!quote?.id)return;
+  const destino=$('workTimedDestination').value;
+  const efectivo=$('workTimedCash').value;
+  if(accion==='iniciar'&&!destino){$('workSaleReason').textContent='Selecciona el destino del pasajero.';return;}
+  if(accion==='cobrar'&&!efectivo){$('workSaleReason').textContent='Ingresa el efectivo recibido.';return;}
+  sendingSale=true;
+  try {
+   const data=await request('/operacion/hojas/'+encodeURIComponent(quote.id)+'/venta-tiempo',{
+    accion,asiento,destino:Number(destino),efectivo
+   });
+   await loadSale();
+   $('workSaleReason').textContent=accion==='iniciar'?'Tramo iniciado. El asiento quedó reservado.'
+    : accion==='finalizar'?`Tramo finalizado en ${Math.floor(data.segundos/60)} min ${data.segundos%60} s. Total a cobrar: ${usd(data.precio)}.`
+    : 'Boleto '+data.boleto+' confirmado. Vuelto: '+usd(data.vuelto);
+   if(accion==='cobrar')$('workTimedCash').value='';
+  }catch(error){$('workSaleReason').textContent=error.message;}
+  finally{sendingSale=false;}
+ }
  async function loadSale(){
   const version=++saleSequence;
   saleForm().disabled=true;quote=null;seat=null;
@@ -131,13 +162,17 @@
    const data=await request('/operacion/venta'+(selected?'?hoja='+encodeURIComponent(selected):''));
    if(version!==saleSequence)return;
    quote=data;
-   const editable=role==='R006' && quote.conParadas && quote.disponible;
-   $('workCustomFareLabel').hidden=!editable;
-   $('workCustomFare').disabled=!editable;
    $('workSaleOrigin').value=quote.origen||'';
    $('workSaleDestination').replaceChildren(...quote.destinos.map(p=>{
     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
    }));
+   if(role==='R006'){
+    $('workTimedFields').hidden=!timedMode();
+    $('workSale').hidden=timedMode();
+    $('workTimedDestination').replaceChildren(...quote.destinos.map(p=>{
+     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
+    }));
+   }
    $('workTotal').value=quote.precio==null?'':usd(quote.precio);
    renderSaleSeats(quote);
    const hasFreeSeat=quote.asientos.some(a=>a.libre);
@@ -145,6 +180,7 @@
     !quote.asientos.length?'La unidad no tiene asientos registrados.':
     hasFreeSeat?`Viaje ${quote.id}. Selecciona un asiento libre.`:'No hay asientos libres.';
    saleForm().disabled=!quote.disponible||!hasFreeSeat;showChange();
+   if(timedMode()&&!quote.conParadas)$('workSaleReason').textContent='El viaje seleccionado es directo. Usa la modalidad Viaje normal.';
   }catch(e){if(version===saleSequence)$('workSaleReason').textContent=e.message;}
  }
  async function submitSale(e){
@@ -196,6 +232,7 @@
   $('workBoarded').textContent='No disponible';$('workOccupied').textContent='No disponible';
   $('workPassengerSummary').textContent='Selecciona un viaje para consultar sus pasajeros.';
   for(const id of ['workNoteSubmit','workValidateSubmit','workCamera'])$(id).disabled=true;
+  if(role==='R006')$('workValidationHint').textContent='Selecciona un viaje asignado.';
  }
  function renderOccupancy(data) {
   const container = $('workSeats');
@@ -226,6 +263,12 @@
   $('workCurrentStop').textContent=(h.movimiento==='TRANSITO'?'Última parada: ':'Parada actual: ')+(data.recorrido[h.parada]?.NOMBRE||'No registrada')+' · Inicio real: '+date(h.inicio)+(h.fin?' · Fin: '+date(h.fin):'');
   $('workActionHint').textContent=closed?'Recorrido cerrado. Consulta el historial de tus operaciones.':programmed?'Completa la preparación para iniciar.':h.movimiento==='TRANSITO'?'Registra la llegada únicamente al detenerte en la siguiente parada.':'El vehículo está registrado en parada. Continúa o finaliza según el recorrido.';
   const canBoard=data.operacionDisponible&&!closed&&(!started||h.movimiento==='DETENIDO')&&data.recorrido[h.parada]?.COMERCIAL&&synced&&navigator.onLine&&!busy;
+  if(role==='R006')$('workValidationHint').textContent=canBoard
+   ? 'Puedes validar los boletos que salen desde esta parada.'
+   : closed?'El viaje está cerrado.'
+   : !synced||!navigator.onLine?'Actualiza el viaje para confirmar su estado.'
+   : started&&h.movimiento!=='DETENIDO'?'Registra la llegada a la siguiente parada antes de validar.'
+   : 'La validación requiere una parada comercial y un viaje operativo.';
   $('workReport').disabled=closed;$('workNoteText').disabled=closed;$('workNoteSubmit').disabled=closed||!data.operacionDisponible||busy||!navigator.onLine;
   $('workValidateSubmit').disabled=!canBoard;$('workCamera').disabled=!canBoard||!!scanner;if(!canBoard&&scanner)stopCamera();
   $('tripStops').replaceChildren(...data.recorrido.map((p,i)=>{const item=element('li',p.NOMBRE+(p.COMERCIAL?'':' · Sin intercambio comercial'));item.className=i===h.parada?'is-current':i<h.parada?'is-past':'';return item;}));
@@ -261,13 +304,13 @@
   }catch(e){synced=false;connection();status(e.message+' Los datos visibles pueden estar desactualizados.');}
  }
  async function perform(type,extra={}) {
-  if(busy)return;if(!selected||!detail?.operacionDisponible){status('Selecciona un viaje con operación disponible.');return;}
-  if(role==='R006'){if(!window.confirm('Confirma que el vehículo está detenido y que deseas registrar esta operación.'))return;extra={...extra,vehiculoDetenido:true};}
+  if(busy)return;if(!selected||detail?.viaje?.id!==selected||!detail.operacionDisponible){status('Selecciona un viaje con operación disponible.');return;}
+  if(role==='R006'){if(!window.confirm('Confirma que el vehículo está detenido y que deseas registrar esta operación.'))return;extra={...extra,vehiculoDetenido:true,...(type==='INICIO'?{mantenerEnOrigen:true}:{})};}
   else if(type==='DESCENSO'&&!window.confirm('¿Confirmar el descenso sin liberar el tramo contratado?'))return;
   const key=JSON.stringify([selected,type,extra]);if(!pending.has(key))pending.set(key,crypto.randomUUID());busy=true;$('workTrip').disabled=true;status('Confirmando operación…');
   try{const result=await request('/operacion/hojas/'+encodeURIComponent(selected)+'/eventos',{tipo:type,evento:pending.get(key),...extra});pending.delete(key);if(type==='NOVEDAD')$('workNoteText').value='';await loadTrip();status(result.message);}
   catch(e){synced=false;connection();status(e.message+' Si hubo un corte de conexión, reintenta la misma acción para comprobar su resultado.');}
-  finally{busy=false;$('workTrip').disabled=false;if(detail)render(detail);}
+  finally{busy=false;$('workTrip').disabled=false;if(detail)render(detail);refrescarPanelOperativo();}
  }
  async function stopCamera(){if(!scanner)return;const current=scanner;scanner=null;try{await current.stop();await current.clear();}catch{}$('workCamera').disabled=false;$('workCameraStop').hidden=true;}
  async function camera(){if(!selected){status('Selecciona un viaje antes de escanear.');return;}
@@ -299,6 +342,7 @@
   const markup=await template.text();
   if(markup.includes('Code injected by live-server'))throw new Error('Live Server modificó la plantilla del portal. Abre frontend/src/index.html para acceder mediante Express.');
   $('workRoot').innerHTML=markup;
+  if(role==='R006')$('workDriverSeatPreview').append($('workSaleSeats'));
   for(const id of ['workRole','workUser','workCompany','workGreeting','workDate','workStatus','workTrip','workHistory']){
    if(!document.getElementById(id))throw new Error(`La plantilla portal_operativo.html está incompleta: falta ${id}. Recarga desde el servidor Express.`);
   }
@@ -308,7 +352,7 @@
   document.querySelectorAll('[data-controller]').forEach(n=>{n.hidden=role!=='R004';});document.querySelectorAll('[data-driver]').forEach(n=>{n.hidden=role!=='R006';});document.querySelectorAll('[data-section]').forEach(n=>n.addEventListener('click',()=>show(n.dataset.section)));document.querySelectorAll('[data-action]').forEach(n=>n.addEventListener('click',()=>perform(n.dataset.action)));
   $('workMenu').addEventListener('click',()=>{const expanded=$('workMenu').getAttribute('aria-expanded')!=='true';$('workMenu').setAttribute('aria-expanded',String(expanded));$('workNav').classList.toggle('is-expanded',expanded);});
   $('workChecklist').addEventListener('click',()=>{$('tripPreparation').scrollIntoView({block:'center',behavior:'smooth'});$('tripPreparation').focus();});$('workReport').addEventListener('click',()=>{show('operaciones');$('workNoteText').focus();});
-  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();refrescarPanelOperativo();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);loaded=true;await identity();await refresh();
+  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();refrescarPanelOperativo();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);$('workSaleMode').addEventListener('change',loadSale);loaded=true;await identity();await refresh();
  }
  window.addEventListener('offline',()=>{synced=false;if(loaded){connection();if(detail)render(detail);status('Sin conexión. Datos desactualizados: consulta únicamente. No se confirmarán ventas ni validaciones.');}stopCamera();});window.addEventListener('online',()=>{if(loaded)refresh();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else if(loaded)refresh();});window.addEventListener('pagehide',stopCamera);window.addEventListener('transport:logout',()=>{disposed=true;readSequence++;stopCamera();if(loaded)clear();pending.clear();});
  const timer=setInterval(()=>{if(loaded&&!document.hidden&&!busy&&navigator.onLine)refresh();},30000);

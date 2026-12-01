@@ -23,6 +23,7 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
    }
    if(q.includes('f.FEC_HOR_INI_FRE <= @start'))return result([{ID_FRE:p.id}]);
    if(q.includes('AS OPERACION_INSTALADA'))return result([{OPERACION_INSTALADA:s.installed?1:0}]);
+   if(q.includes("OBJECT_ID('dbo.HOJA_TRAMOS_CRONOMETRADOS','U')"))return result([]);
    if(q.includes('AS AGENDA_INSTALADA'))return result([{AGENDA_INSTALADA:s.installed?1:0}]);
    if(q.includes('AS AGENDA_LOCK')){assert.ok(this.db instanceof Transaction);return result([{AGENDA_LOCK:0}]);}
    if(q.startsWith('SELECT DISTINCT H.ID_HOJ,H.SALIDA_PLAN_UTC')){const ids=Object.entries(p).filter(([k])=>k.startsWith('worker')).map(([,v])=>v);return result(Object.values(s.sheets).filter(h=>h.ID_HOJ!==p.exclude&&!['FINALIZADO','CANCELADO'].includes(h.EST_VIA_HOJ)&&(q.includes('JOIN dbo.BOLETOS')?s.tickets.some(b=>b.ID_HOJ_PER===h.ID_HOJ&&ids.includes(b.ID_USU_FIN)&&b.EST_BOL!=='CANCELADO'):ids.includes(h.ID_USU_CHO)||ids.includes(h.ID_USU_CON)||h.ID_BUS_PER===p.busAgenda)));}
@@ -137,6 +138,7 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   assert.equal(inactive.status,200);
   assert.equal((await inactive.json()).disponible,false);
   assert.equal((await call('/operacion/venta?hoja=H0002','CON01')).status,404);
+  assert.equal((await call('/operacion/hojas/H0001/venta-tiempo','CON01',{accion:'iniciar',asiento:'A0002'})).status,403);
   state.sheets.H0001.EST_VIA_HOJ='EN CURSO';
   state.sheets.H0001.PARADA_ACTUAL=0;
   state.sheets.H0001.ID_BUS_REE='BUS03';

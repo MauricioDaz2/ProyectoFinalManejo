@@ -105,8 +105,17 @@ async function event(user,id,body) {
    const history=await events(db,id);rules.boarding(h,route,ticket,action,history.filter(e=>e.ID_BOL===ticket.ID_BOL));
    if(action==='ABORDAJE')await req(db).input('ticket',sql.VarChar(5),ticket.ID_BOL).query("UPDATE dbo.BOLETOS SET EST_BOL='USADO',FEC_USO_BOL=CONVERT(date,GETDATE()) WHERE ID_BOL=@ticket");
   } else if(action!=='NOVEDAD') {
+   if(action==='FIN') {
+    const abiertos=(await req(db).input('sheet',sql.VarChar(5),id).query(`
+      IF OBJECT_ID('dbo.HOJA_TRAMOS_CRONOMETRADOS','U') IS NOT NULL
+      SELECT TOP (1) B.ID_BOL FROM dbo.HOJA_TRAMOS_CRONOMETRADOS C
+      JOIN dbo.BOLETOS B ON B.ID_BOL=C.ID_BOL
+      WHERE B.ID_HOJ_PER=@sheet AND B.EST_BOL='RESERVADO';`)).recordset;
+    if(abiertos?.length) throw fail(409,'Finaliza y cobra los tramos pendientes antes de cerrar el viaje.');
+   }
    const places=await seats(db,h),sold=await tickets(db,id);
    const result=rules.transition(h,route,action,[...rules.preparation(h,places),ticketPreparation(sold,places,route)]);position=result.position;next=result.state;
+   if(action==='INICIO' && body.mantenerEnOrigen===true) result.movement='DETENIDO';
    await req(db).input('sheet',sql.VarChar(5),id).input('state',sql.VarChar(30),next).input('position',sql.Int,position).input('movement',sql.VarChar(10),result.movement).input('route',sql.NVarChar(sql.MAX),JSON.stringify(route)).query(`UPDATE dbo.HOJAS_RUTAS SET EST_VIA_HOJ=@state,PARADA_ACTUAL=@position,EST_MOV=@movement,RECORRIDO_JSON=COALESCE(RECORRIDO_JSON,@route)${action==='INICIO'?',INICIO_UTC=SYSUTCDATETIME()':''}${action==='FIN'?',FIN_UTC=SYSUTCDATETIME()':''} WHERE ID_HOJ=@sheet`);
   }
   await req(db).input('event',sql.UniqueIdentifier,body.evento).input('sheet',sql.VarChar(5),id).input('actor',sql.VarChar(10),user.id).input('type',sql.VarChar(20),action).input('before',sql.VarChar(30),h.EST_VIA_HOJ).input('after',sql.VarChar(30),next).input('position',sql.Int,position).input('ticket',sql.VarChar(5),ticket?.ID_BOL||null).input('detail',sql.NVarChar(1000),note||null).query('INSERT INTO dbo.HOJA_EVENTOS(ID_EVENTO,ID_HOJ,ID_USU,TIPO,EST_ANT,EST_NUEVO,ORDEN,ID_BOL,DETALLE) VALUES(@event,@sheet,@actor,@type,@before,@after,@position,@ticket,@detail)');

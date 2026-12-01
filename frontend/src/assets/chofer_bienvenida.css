@@ -31,3 +31,15 @@ h1,h2,h3,p{overflow-wrap:anywhere}h2{font-size:20px;line-height:1.3;margin:0 0 1
     padding: 0 0 1rem;
     border: 0;
 }
+.work-timed-seat {
+    display: grid;
+    width: 100%;
+    gap: .25rem;
+}
+
+.work-timed-seat button {
+    padding: .3rem;
+    min-height: 2rem;
+    font-size: .72rem;
+    line-height: 1.2;
+}

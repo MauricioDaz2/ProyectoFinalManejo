@@ -30,9 +30,19 @@
  </div></section>
  <section data-panel="agenda" hidden><div class="work-card"><h2>Mi agenda</h2><p>Próximos recorridos laborales, separados de tu historial y de tus viajes personales.</p><p id="workAgendaNotice"></p><div id="workAgenda" class="work-agenda"></div></div></section>
  <section data-panel="pasajeros" hidden><div class="work-card"><h2>Pasajeros previstos</h2><p id="workPassengerSummary"></p><p>El titular de la compra no identifica necesariamente a cada acompañante. El abordaje se registra por boleto.</p><div class="work-table"><table><thead><tr><th>Boleto / titular</th><th>Asiento</th><th>Tramo</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="workPassengers"></tbody></table></div></div></section>
- <section data-panel="validar" hidden><div class="work-card"><h2>Validar y registrar abordaje</h2><p>Selecciona el viaje. La validación se confirma en el servidor.</p><form id="workValidate"><label>Código del boleto o contenido del QR<input id="workCode" maxlength="1500" autocomplete="off" required></label><button id="workValidateSubmit" type="submit">Validar boleto</button></form><div id="reader"></div><div class="work-actions"><button id="workCamera" type="button">Activar cámara</button><button id="workCameraStop" type="button" hidden>Apagar cámara</button></div><p id="workCameraStatus" role="status"></p></div></section>
+ <section data-panel="validar" hidden><div class="work-card"><h2>Validar y registrar abordaje</h2><p>Selecciona el viaje. La validación se confirma en el servidor.</p><p id="workValidationHint" data-driver role="status"></p><form id="workValidate"><label>Código del boleto o contenido del QR<input id="workCode" maxlength="1500" autocomplete="off" required></label><button id="workValidateSubmit" type="submit">Validar boleto</button></form><div id="reader"></div><div class="work-actions"><button id="workCamera" type="button">Activar cámara</button><button id="workCameraStop" type="button" hidden>Apagar cámara</button></div><p id="workCameraStatus" role="status"></p></div></section>
  <section data-panel="venta" hidden>
   <div class="work-card"><h2>Venta a bordo</h2><p id="workSaleReason" role="status"></p>
+   <div data-driver>
+    <button type="button" data-action="INICIO">Iniciar viaje</button>
+    <label>Modalidad<select id="workSaleMode"><option value="normal">Viaje normal</option><option value="parada">Viaje con parada</option></select></label>
+    <div id="workTimedFields" hidden>
+     <p>Inicia el tramo al subir el pasajero y finalízalo cuando baje. El precio se prorratea con la tarifa base y la duración prevista.</p>
+     <label>Destino del pasajero<select id="workTimedDestination"></select></label>
+     <label>Efectivo recibido (USD)<input id="workTimedCash" type="number" min="0" max="99999999.99" step="0.01"></label>
+    </div>
+    <div id="workDriverSeatPreview"></div>
+   </div>
    <form id="workSale"><fieldset id="workSaleFields" disabled>
     <label>Origen<input id="workSaleOrigin" readonly></label>
     <label>Destino<select id="workSaleDestination" required></select></label>

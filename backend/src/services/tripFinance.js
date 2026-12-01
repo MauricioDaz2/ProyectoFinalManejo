@@ -62,11 +62,104 @@ async function current(user, id) {
     const db = await conectarBD();
     const h = id ? await trip.sheet(db, user, id)
         : (await trip.sheets(db, user)).find(hoja => norm(hoja.EST_VIA_HOJ) === 'EN CURSO');
+    if (h && user.rolId === 'R006' && ['PROGRAMADO','PROGRAMADA'].includes(norm(h.EST_VIA_HOJ))) {
+        const map = await quote(db, h);
+        return { ...map, disponible: false, motivo: 'Inicia el viaje para habilitar la venta. Puedes consultar el mapa de asientos.' };
+    }
     if (!h || norm(h.EST_VIA_HOJ) !== 'EN CURSO') {
         return { id: h?.ID_HOJ ?? null, disponible: false, destinos: [], asientos: [], precio: null,
             motivo: h ? 'La venta a bordo se habilita cuando este viaje está en curso.' : 'No tienes ningún viaje en curso.' };
     }
-    return quote(db, h);
+    const map = await quote(db, h);
+    if (user.rolId === 'R006' && map.conParadas) {
+        map.cronometros = (await request(db,h.ID_HOJ).input('actor',sql.VarChar(10),user.id).query(`
+            IF OBJECT_ID('dbo.HOJA_TRAMOS_CRONOMETRADOS','U') IS NOT NULL
+            SELECT B.ID_ASI_PER AS asiento, C.INICIO_UTC AS inicio, C.FIN_UTC AS fin, C.PRECIO_CENT AS centavos
+            FROM dbo.HOJA_TRAMOS_CRONOMETRADOS C JOIN dbo.BOLETOS B ON B.ID_BOL=C.ID_BOL
+            WHERE B.ID_HOJ_PER=@hoja AND C.ID_CHO=@actor AND B.EST_BOL='RESERVADO';`)).recordset || [];
+    }
+    return map;
+}
+
+function timedPrice(base, surcharge, elapsed, planned) {
+    if (!Number.isFinite(elapsed) || !Number.isFinite(planned) || elapsed <= 0 || planned <= 0) {
+        throw fail(409, 'La duración registrada aún no permite calcular la tarifa.');
+    }
+    return Math.max(1, Math.round(base * elapsed / planned)) + surcharge;
+}
+
+async function timed(user,id,body) {
+    if (user.rolId !== 'R006') throw fail(403,'Esta operación corresponde al chofer.');
+    const { accion, asiento } = body || {};
+    if (!['iniciar','finalizar','cobrar'].includes(accion) || typeof asiento !== 'string' || !/^[A-Z0-9_-]{1,5}$/.test(asiento)) {
+        throw fail(400,'Selecciona un asiento y una operación válida.');
+    }
+    return trip.transaction(async db => {
+        await cc.lock(db);
+        const h = await active(db,user,id,true);
+        const scope = () => request(db,h.ID_HOJ).input('actor',sql.VarChar(10),user.id).input('seat',sql.VarChar(5),asiento);
+        const timer = (await scope().query(`
+            SELECT TOP (1) B.ID_BOL, B.EST_BOL, C.INICIO_UTC, C.FIN_UTC, C.PRECIO_CENT,
+                   C.BASE_CENT,C.RECARGO_CENT,C.PREVISTO_MS, SYSUTCDATETIME() AS AHORA
+            FROM dbo.HOJA_TRAMOS_CRONOMETRADOS C WITH (UPDLOCK,HOLDLOCK)
+            JOIN dbo.BOLETOS B ON B.ID_BOL=C.ID_BOL
+            WHERE B.ID_HOJ_PER=@hoja AND B.ID_ASI_PER=@seat AND C.ID_CHO=@actor
+              AND B.EST_BOL IN ('RESERVADO','PAGADO')
+            ORDER BY C.INICIO_UTC DESC;`)).recordset[0];
+        if (accion === 'iniciar') {
+            if (timer) return { asiento, inicio: timer.INICIO_UTC };
+            const q = await quote(db,h);
+            const destino = q.destinos.find(p=>p.ORDEN===body.destino);
+            const unidad = q.asientos.find(a=>a.ID_ASI===asiento&&a.libre);
+            const previsto = +new Date(h.LLEGADA_PLAN_UTC)-+new Date(h.SALIDA_PLAN_UTC);
+            if (!q.conParadas || !q.disponible || !destino || !unidad || !(previsto > 0)) {
+                throw fail(409,'El tramo necesita un asiento libre, destino autorizado y horario previsto.');
+            }
+            let boleto;
+            for (let intento=0; intento<10 && !boleto; intento++) {
+                const codigo = 'V'+randomInt(36 ** 4).toString(36).toUpperCase().padStart(4,'0');
+                const resultado = await scope().input('id',sql.VarChar(5),codigo)
+                    .input('origen',sql.VarChar(20),q.origen).input('destino',sql.VarChar(20),destino.NOMBRE)
+                    .input('base',sql.Int,money(q.precio)).input('recargo',sql.Int,money(unidad.REC_PERS_ASI || 0))
+                    .input('previsto',sql.BigInt,previsto).query(`
+                    IF NOT EXISTS (SELECT 1 FROM dbo.BOLETOS WITH (UPDLOCK,HOLDLOCK) WHERE ID_BOL=@id)
+                    BEGIN
+                        INSERT dbo.BOLETOS (ID_BOL,ORI_TRA_BOL,DES_TRA_BOL,PRE_FIN_BOL,MET_PAG_BOL,EST_BOL,COD_QR_BOL,FEC_COM_BOL,ID_HOJ_PER,ID_ASI_PER)
+                        VALUES (@id,@origen,@destino,0,'EFECTIVO','RESERVADO',@id,${cc.today},@hoja,@seat);
+                        INSERT dbo.HOJA_TRAMOS_CRONOMETRADOS(ID_BOL,ID_CHO,BASE_CENT,RECARGO_CENT,PREVISTO_MS)
+                        OUTPUT inserted.INICIO_UTC AS inicio VALUES (@id,@actor,@base,@recargo,@previsto);
+                    END;`);
+                boleto = resultado.recordset?.[0];
+            }
+            if (!boleto) throw fail(409,'No se pudo reservar el asiento.');
+            return { asiento, ...boleto };
+        }
+        if (!timer) throw fail(404,'El asiento no tiene un tramo cronometrado.');
+        if (accion === 'finalizar') {
+            if (timer.FIN_UTC) return { asiento, precio:Number(timer.PRECIO_CENT)/100, fin:timer.FIN_UTC,
+                segundos:Math.floor((+timer.FIN_UTC-+timer.INICIO_UTC)/1000) };
+            const precio = timedPrice(timer.BASE_CENT,timer.RECARGO_CENT,+timer.AHORA-+timer.INICIO_UTC,Number(timer.PREVISTO_MS));
+            await scope().input('id',sql.VarChar(5),timer.ID_BOL).input('fin',sql.DateTime2,timer.AHORA)
+                .input('centavos',sql.BigInt,precio)
+                .query('UPDATE dbo.HOJA_TRAMOS_CRONOMETRADOS SET FIN_UTC=@fin, PRECIO_CENT=@centavos WHERE ID_BOL=@id');
+            return { asiento, precio:precio/100, fin:timer.AHORA, segundos:Math.floor((+timer.AHORA-+timer.INICIO_UTC)/1000) };
+        }
+        if (!timer.FIN_UTC) throw fail(409,'Finaliza el tramo antes de cobrar.');
+        if (timer.EST_BOL === 'PAGADO') {
+            const { recordset:[venta] } = await scope().input('id',sql.VarChar(5),timer.ID_BOL)
+                .query('SELECT ID_BOL AS boleto,VUELTO AS vuelto FROM dbo.HOJA_VENTAS_BORDO WHERE ID_BOL=@id');
+            return { ...venta, precio:Number(timer.PRECIO_CENT)/100 };
+        }
+        const cash = money(body.efectivo), precio = Number(timer.PRECIO_CENT);
+        if (cash < precio) throw fail(400,'El efectivo recibido es inferior a la tarifa.');
+        const vuelto = (cash-precio)/100;
+        await scope().input('id',sql.VarChar(5),timer.ID_BOL).input('precio',sql.Decimal(20,2),precio/100)
+            .input('cash',sql.Decimal(20,2),cash/100).input('vuelto',sql.Decimal(20,2),vuelto).query(`
+            UPDATE dbo.BOLETOS SET EST_BOL='PAGADO',PRE_FIN_BOL=@precio WHERE ID_BOL=@id AND EST_BOL='RESERVADO';
+            INSERT dbo.HOJA_VENTAS_BORDO(ID_OPERACION,ID_BOL,ID_USU,EFECTIVO,VUELTO)
+            VALUES(NEWID(),@id,@actor,@cash,@vuelto);`);
+        return { boleto:timer.ID_BOL, precio:precio/100, vuelto };
+    });
 }
 
 async function sell(user, id, body) {
@@ -159,4 +252,4 @@ async function expense(user, id, body) {
     });
 }
 
-module.exports = { current, sell, report, expense };
+module.exports = { current, sell, report, expense, timed, timedPrice };

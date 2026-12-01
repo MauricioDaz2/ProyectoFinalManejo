@@ -13,6 +13,7 @@ router.get('/hojas/:id',run(req=>service.detail(req.auth,req.params.id)));
 router.post('/hojas/:id/eventos',run(req=>service.event(req.auth,req.params.id,req.body)));
 router.get('/venta',run(req=>finance.current(req.auth,req.query.hoja)));
 router.post('/hojas/:id/venta',run(req=>finance.sell(req.auth,req.params.id,req.body)));
+router.post('/hojas/:id/venta-tiempo',requireRole('R006'),run(req=>finance.timed(req.auth,req.params.id,req.body)));
 router.get('/hojas/:id/finanzas',run(req=>finance.report(req.auth,req.params.id)));
 router.get('/hojas/:id/gastos',run(async req=>({gastos:(await finance.report(req.auth,req.params.id)).registros})));
 router.post('/hojas/:id/gastos',run(req=>finance.expense(req.auth,req.params.id,req.body)));
