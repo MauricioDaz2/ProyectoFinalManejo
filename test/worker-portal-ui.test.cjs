@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const tick=()=>new Promise(setImmediate);
-function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=false,activeSale=false,company='CP001',published,templateText,missingNode}={}) {
+function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=false,saleSeats=false,company='CP001',published,templateText,missingNode}={}) {
  const nodes=new Map(),all=[],listeners={},calls=[],template=fs.readFileSync('frontend/src/components/portal_operativo.html','utf8');
  class Node {
   constructor(){this.children=[];this.events={};this.dataset={};this.textContent='';this.value='';this.hidden=false;this.disabled=false;this.attributes={};this.classes=new Set();this.classList={remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};}
@@ -17,7 +17,6 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
  const window={API_BASE_URL:'http://localhost:3000/api',confirm:()=>true,isSecureContext:true,TransportSession:{panelFor:r=>'panel-'+r},addEventListener:(key,fn)=>{(listeners[key]??=[]).push(fn);}};
  const navigator={onLine:true,mediaDevices:{}},location={replace:url=>{location.redirect=url;}};
  const trip={id:'H0001',estado:'PROGRAMADO',origen:'Ambato',destino:'Quito',bus:'01',placa:'ABC123',chofer:'Chofer API',controlador:'Controlador API',parada:0,movimiento:'DETENIDO',salida:'2099-12-01T12:00:00Z'};
- if(activeSale)trip.estado='EN CURSO';
  const detail={viaje:trip,operacionDisponible:!missing,recorrido:[{ORDEN:0,NOMBRE:'Ambato',COMERCIAL:true},{ORDEN:1,NOMBRE:'Quito',COMERCIAL:true}],preparacion:[{label:'Bus activo',ok:true}],pasajeros:role==='R004'?[{id:'B0001',titular:'Titular API',asiento:'A0001',origen:'Ambato',destino:'Quito',estado:'Pendiente de abordar',estadoBoleto:'PAGADO'}]:[],ocupacion:{capacidad:1,comprometidos:1,disponibles:0,aBordo:0},asientos:[{ID_ASI:'A0001',estado:'Comprometido'}],eventos:[],venta:{disponible:false,motivo:'Falta tarifa del recorrido.'}};
  const fetch=async(url,options={})=>{
   calls.push({url:String(url),...options});if(String(url).endsWith('portal_operativo.html'))return {ok:true,text:async()=>templateText??template};
@@ -27,7 +26,8 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
   else if(url==='http://localhost:3000/api/operacion/venta?hoja=H0001')data={id:trip.id,
    viaje:{...trip,bus:'44',placa:'PRUEBA'},destinos:[],asientos:[],precio:7.25,disponible:false,
    motivo:'La venta se habilita cuando este viaje está en curso.',
-   ...(activeSale?{disponible:true,destinos:[{ORDEN:1,NOMBRE:'Quito'}],asientos:[{ID_ASI:'A0001',PIS_ASI:1,libre:true}]}:{})};
+   ...(saleSeats?{disponible:trip.estado==='EN CURSO',permitePrepararCobro:trip.estado==='PROGRAMADO',
+    destinos:[{ORDEN:1,NOMBRE:'Quito'}],asientos:[{ID_ASI:'A0001',PIS_ASI:1,libre:true}]}:{})};
   else if(url.endsWith('/H0001/venta'))data={boleto:'B0001',vuelto:3.25};
   else if(url==='http://localhost:3000/api/operacion/hojas/H0001/finanzas')data={vendidos:1,abordados:0,ingresos:5,gastos:0,saldo:5,registros:[]};
   else if(url.endsWith('/eventos')){const body=JSON.parse(options.body);if(body.tipo==='INICIO'){trip.estado='EN CURSO';trip.movimiento=body.mantenerEnOrigen?'DETENIDO':'TRANSITO';}if(body.tipo==='CONTINUAR')trip.movimiento='TRANSITO';if(body.tipo==='LLEGADA'){trip.movimiento='DETENIDO';trip.parada++;}if(body.tipo==='FIN')trip.estado='FINALIZADO';data={message:'Operación confirmada.'};}
@@ -37,7 +37,7 @@ function setup(role,{actualRole=role,empty=false,missing=false,cameraFailure=fal
  let decode,cameraStops=0;
  class Scanner {async start(a,b,callback){if(cameraFailure)throw Error('Permission denied');decode=callback;}async stop(){cameraStops++;}async clear(){}}
  vm.runInNewContext(fs.readFileSync('frontend/src/js/chofer_bienvenida.js','utf8'),{document,window,navigator,location,fetch,URL,AbortSignal,crypto,Intl,Date,Html5Qrcode:Scanner,setInterval:()=>1,clearInterval(){}});
- return {get,all,calls,changes,navigator,window,location,listeners,decode:text=>decode(text),cameraStops:()=>cameraStops};
+ return {get,all,calls,changes,navigator,window,location,listeners,trip,decode:text=>decode(text),cameraStops:()=>cameraStops};
 }
 test('chofer y controlador consultan venta y finanzas con un solo prefijo de API',async()=>{
  for(const role of ['R006','R004']){
@@ -68,13 +68,18 @@ test('ambos roles validan por cámara y por código manual usando el mismo endpo
   ui.get('workCode').value='B0001';ui.get('workValidate').events.submit({preventDefault(){}});await tick();assert.equal(JSON.parse(ui.calls.filter(c=>c.method==='POST').at(-1).body).codigo,'B0001');
  }
 });
-test('la venta con coma decimal conserva asiento y efectivo al actualizar el viaje',async()=>{
+test('ambos roles preparan el cobro y confirman al iniciar el viaje',async()=>{
  for(const role of ['R004','R006']){
-  const ui=setup(role,{activeSale:true});await tick();
+  const ui=setup(role,{saleSeats:true});await tick();
   ui.all.find(n=>n.dataset.section==='venta').events.click();await tick();
   ui.get('workSaleSeats').querySelectorAll()[0].events.click();
   ui.get('workSaleDestination').value='1';
   ui.get('workCash').value='10,50';ui.get('workCash').events.input();
+  assert.equal(ui.get('workSaleFields').disabled,false);
+  assert.equal(ui.get('workSaleSubmit').disabled,true);
+  assert.match(ui.get('workSalePending').textContent,/Puedes preparar el cobro/);
+  if(role==='R006')await ui.all.find(n=>n.dataset.action==='INICIO').events.click();
+  else ui.trip.estado='EN CURSO';
   await ui.get('workRefresh').events.click();await tick();
   assert.equal(ui.get('workSaleFields').disabled,false);
   assert.equal(ui.get('workCash').value,'10,50');

@@ -53,7 +53,8 @@
   const cash=cashAmount();
   const validCash=/^\d{1,8}(?:\.\d{1,2})?$/.test(cash);
   const difference=Math.round(Number(cash)*100)-Math.round(Number(price)*100);
-  $('workChange').textContent=!cash||!seat||!quote?.disponible?'':!validCash?'Ingresa un importe con hasta dos decimales.':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
+  $('workChange').textContent=!cash||!quote?'':!validCash?'Ingresa un importe con hasta dos decimales.':
+   !seat?'Selecciona un asiento libre para calcular el vuelto.':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
   $('workSaleSubmit').disabled=!quote?.disponible||!seat||!$('workSaleDestination').value||!validCash||!Number.isFinite(difference)||difference<0||sendingSale;
  }
  function renderSaleSeats({asientos,plantilla}){
@@ -202,13 +203,18 @@
     !quote.asientos.length?'La unidad no tiene asientos registrados.':
     asientoPrevio&&!seat?'El asiento seleccionado ya no está disponible. Elige otro.':
     hasFreeSeat?`Viaje ${quote.id}. ${seat?'Ingresa el efectivo recibido.':'Selecciona un asiento libre.'}`:'No hay asientos libres.';
-   saleForm().disabled=!quote.disponible||!hasFreeSeat;showChange();
+   saleForm().disabled=!(quote.disponible||quote.permitePrepararCobro)||!hasFreeSeat;
+   $('workSalePending').textContent=quote.permitePrepararCobro&&hasFreeSeat
+    ? (role==='R006'?'Puedes preparar el cobro. Pulsa «Iniciar viaje» para confirmar la venta.':
+      'Puedes preparar el cobro. Cuando el chofer inicie esta salida, pulsa «Actualizar» para confirmar la venta.')
+    : '';
+   showChange();
    if(timedMode()&&!quote.conParadas)$('workSaleReason').textContent='El viaje seleccionado es directo. Usa la modalidad Viaje normal.';
-  }catch(e){if(version===saleSequence){saleForm().disabled=true;$('workSaleReason').textContent=e.message;}}
+  }catch(e){if(version===saleSequence){saleForm().disabled=true;$('workSalePending').textContent='';$('workSaleReason').textContent=e.message;}}
  }
  async function submitSale(e){
   e.preventDefault();
-  if(sendingSale||!quote?.disponible)return;
+  if(sendingSale||saleForm().disabled||!quote?.disponible)return;
   if(!seat){$('workSaleReason').textContent='Selecciona un asiento libre.';return;}
   if($('workSaleSubmit').disabled)return;
   const path=`/operacion/hojas/${quote.id}/venta`;

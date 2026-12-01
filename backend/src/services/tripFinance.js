@@ -80,9 +80,9 @@ async function current(user, id) {
         : (await trip.sheets(db, user)).find(hoja => norm(hoja.EST_VIA_HOJ) === 'EN CURSO');
     if (h && ['PROGRAMADO','PROGRAMADA'].includes(norm(h.EST_VIA_HOJ))) {
         const map = await quote(db, h);
-        return { ...map, disponible: false, motivo: user.rolId === 'R006'
+        return { ...map, disponible: false, permitePrepararCobro: map.disponible, motivo: map.motivo || (user.rolId === 'R006'
             ? 'Inicia el viaje para habilitar la venta. Puedes consultar el mapa de asientos.'
-            : 'El chofer debe iniciar el viaje para habilitar la venta. Puedes consultar el mapa de asientos.' };
+            : 'El chofer debe iniciar el viaje para habilitar la venta. Puedes consultar el mapa de asientos.') };
     }
     if (!h || norm(h.EST_VIA_HOJ) !== 'EN CURSO') {
         return { id: h?.ID_HOJ ?? null, disponible: false, destinos: [], asientos: [], precio: null,
