@@ -88,7 +88,7 @@
   saleForm().disabled=true;quote=null;seat=null;
   $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   try{
-   quote=await request('/api/operacion/venta');
+   quote=await request('/operacion/venta');
    $('workSaleOrigin').value=quote.origen||'';
    $('workSaleDestination').replaceChildren(...quote.destinos.map(p=>{
     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
@@ -106,7 +106,7 @@
   e.preventDefault();
   if(sendingSale||!quote?.disponible)return;
   if(!seat){$('workSaleReason').textContent='Selecciona un asiento libre.';return;}
-  const path=`/api/operacion/hojas/${quote.id}/venta`;
+  const path=`/operacion/hojas/${quote.id}/venta`;
   const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:$('workCash').value});
   sendingSale=true;saleForm().disabled=true;
   try{
@@ -120,11 +120,11 @@
   $('workFinanceStatus').textContent='Consultando viaje…';
   $('workFinanceTotals').textContent='';$('workExpenses').replaceChildren();
   try{
-   const trips=await request('/api/operacion/jornada');
+   const trips=await request('/operacion/jornada');
    const current=trips.viajes.find(h=>normalized(h.estado)==='EN CURSO');
    const h=current||[...trips.viajes,...trips.historial].find(h=>h.id===selected);
    if(!h)throw new Error('Selecciona un viaje para consultar su reporte.');
-   const data=await request(`/api/operacion/hojas/${h.id}/finanzas`);
+   const data=await request(`/operacion/hojas/${h.id}/finanzas`);
    financeTrip=current?.id;$('workFinanceStatus').textContent=`Viaje ${h.id} · ${h.origen} → ${h.destino}`;
    $('workFinanceTotals').textContent=`Vendidos: ${data.vendidos} · Abordados: ${data.abordados} · Ingresos: ${usd(data.ingresos)} · Gastos: ${usd(data.gastos)} · Saldo: ${usd(data.saldo)}`;
    for(const g of data.registros)$('workExpenses').append(element('li',`${g.CATEGORIA} · ${usd(g.MONTO)}${g.DETALLE?' · '+g.DETALLE:''}`));
@@ -133,7 +133,7 @@
  }
  async function submitExpense(e){
   e.preventDefault();if(!financeTrip||sendingExpense)return;
-  const path=`/api/operacion/hojas/${financeTrip}/gastos`;
+  const path=`/operacion/hojas/${financeTrip}/gastos`;
   const {key,body}=payload(path,Object.fromEntries(new FormData(e.currentTarget)));
   sendingExpense=true;expenseForm().disabled=true;
   try{await request(path,body);tokens.delete(key);e.target.reset();await loadFinance();}
@@ -147,6 +147,23 @@
   $('workBoarded').textContent='No disponible';$('workOccupied').textContent='No disponible';
   $('workPassengerSummary').textContent='Selecciona un viaje para consultar sus pasajeros.';
   for(const id of ['workNoteSubmit','workValidateSubmit','workCamera'])$(id).disabled=true;
+ }
+ function renderOccupancy(data) {
+  const container = $('workSeats');
+  container.classList.add('work-seat-layout');
+  container.replaceChildren();
+  for (const floor of new Set(data.asientos.map(item => item.PIS_ASI))) {
+   const seats = data.asientos.filter(item => item.PIS_ASI === floor).map((item, i) => ({
+    ...item,
+    ETIQUETA: String(floor) + String(i + 1).padStart(2, '0'),
+    ESTADO_ASIENTO: item.estado === 'Disponible' ? 'LIBRE' : 'OCUPADO'
+   }));
+   const plan = element('div');
+   plan.className = 'work-seat-scroll';
+   plan.innerHTML = SeatPlan.render(data.plantilla, floor, seats, undefined, data.modeloPlantilla);
+   container.append(element('h3', 'Piso ' + floor), plan);
+  }
+  if (!data.asientos.length) container.append(element('p', 'No hay asientos registrados.'));
  }
  function render(data) {
   detail=data;const h=data.viaje;$('workEmpty').hidden=true;$('workTripDetails').hidden=false;
@@ -171,7 +188,8 @@
    for(const [label,type]of p.estado==='A bordo'?[['Registrar descenso','DESCENSO']]:p.estado==='Pendiente de abordar'?[['Validar abordaje','ABORDAJE']]:[]){const b=element('button',label);b.type='button';const from=data.recorrido.findIndex(s=>normalized(s.NOMBRE)===normalized(p.origen)),to=data.recorrido.findIndex(s=>normalized(s.NOMBRE)===normalized(p.destino));b.disabled=!canBoard||(type==='ABORDAJE'?h.parada!==from:h.parada<=from||h.parada>to);b.addEventListener('click',()=>perform(type,{codigo:p.id}));actions.append(b);}row.append(actions);$('workPassengers').append(row);}
   if(!data.pasajeros.length){const row=element('tr'),td=element('td','No hay boletos registrados para este viaje.');td.colSpan=5;row.append(td);$('workPassengers').append(row);}
   $('workCapacity').textContent=(synced&&navigator.onLine?'':'Consulta anterior, sin confirmar. ')+`Capacidad: ${data.ocupacion.capacidad} · Comprometidos: ${data.ocupacion.confiable===false?'No disponible':data.ocupacion.comprometidos} · Disponibles: ${data.ocupacion.confiable===false?'No disponible':data.ocupacion.disponibles} · A bordo registrados: ${data.operacionDisponible?data.ocupacion.aBordo:'No disponible'}`;
-  $('workSeats').replaceChildren(...data.asientos.map(s=>{const el=element('div',s.ID_ASI+' · '+s.estado);el.className=s.estado==='Disponible'?'seat-free':'seat-used';return el;}));
+  if (typeof SeatPlan !== 'undefined') renderOccupancy(data);
+  else $('workSeats').replaceChildren(...data.asientos.map(s=>{const el=element('div',s.ID_ASI+' · '+s.estado);el.className=s.estado==='Disponible'?'seat-free':'seat-used';return el;}));
   $('workSegments').replaceChildren(...(data.ocupacion.tramos||[]).map(t=>{const tr=element('tr');tr.append(cell('Tramo',t.origen+' → '+t.destino),cell('Capacidad',t.capacidad),cell('Comprometidos',t.comprometidos),cell('Libres en el tramo',synced&&navigator.onLine?t.disponibles:'Sin confirmar'));return tr;}));
   if(!data.ocupacion.tramos?.length){const tr=element('tr'),td=element('td','No disponible: no se pudo calcular una ocupación por tramos confiable.');td.colSpan=4;tr.append(td);$('workSegments').append(tr);}
   $('workEvents').replaceChildren(...data.eventos.filter(e=>e.propio).map(e=>{const li=element('li');li.append(element('strong',e.tipo+(e.boleto?' · '+e.boleto:'')),element('p',date(e.fecha)),element('p',data.recorrido[e.parada]?.NOMBRE||''),element('p',e.detalle||''));return li;}));
