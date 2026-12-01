@@ -50,7 +50,9 @@ async function checkSchedule(db, id, start, last) {
           AND ISNULL(f.EST_RES, '0') = '1'
           AND f.FEC_HOR_INI_FRE <= @start
           AND (f.FEC_HOR_FIN_FRE IS NULL OR f.FEC_HOR_FIN_FRE >= @last)`);
-    if (!result.recordset.length) throw fail(409, 'FRECUENCIA_NO_VIGENTE', 'La frecuencia está inactiva o no cubre la fecha completa de la salida.');
+    if (!result.recordset.length) throw fail(409, 'FRECUENCIA_NO_VIGENTE', start === last
+        ? 'La frecuencia está inactiva o no está vigente en la fecha de partida.'
+        : 'La frecuencia está inactiva o no cubre la fecha completa de la salida.');
 }
 
 async function scheduled() {}

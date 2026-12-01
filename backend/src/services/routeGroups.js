@@ -259,7 +259,7 @@ async function publish(user, body) {
                 if (enCurso.some(viaje => !viaje.desde || +new Date(viaje.desde) <= +salida)) {
                     throw error('El bus todavía tiene un viaje en curso.',409);
                 }
-                await cc.checkSchedule(db,idFre,fecha,trips.localDay(new Date(+llegada-1)));
+                await cc.checkSchedule(db,idFre,fecha,fecha);
                 hojas.push(await trips.assignInTransaction(db,user,{
                     idBus,idFre,idUsuCho:fila.ID_CHO_1 || fila.ID_CHO_2,idUsuCon:fila.ID_CON_DEF,
                     salida:salida.toISOString(),llegada:llegada.toISOString()
