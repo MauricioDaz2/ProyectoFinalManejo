@@ -5,7 +5,11 @@
   const usuario = App.sesion();
   if (!usuario) return;
 
-  const cooperativa = usuario.cooperativaId || usuario.ID_COP_PER || usuario.cooperativa || 'COP01';
+  const cooperativa = usuario.cooperativaId;
+  const hoyVentanilla = () => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+  let solicitudHojas = 0;
 
   const fechaInput = document.getElementById('fechaVentanilla');
   const btnRecargar = document.getElementById('btnRecargarVentanilla');
@@ -158,19 +162,22 @@
       </tr>`;
   }
 
-  function renderHojas() {
-    subtituloHojas.textContent = App.fechaLarga(fechaInput.value || App.hoyISO());
+  function renderHojas(fechasDisponibles) {
+    subtituloHojas.textContent = App.fechaLarga(fechaInput.value || hoyVentanilla());
     contadorHojas.textContent = `${App.numero(hojas.length)} salida${hojas.length === 1 ? '' : 's'}`;
     tablaHojas.innerHTML = hojas.length > 0
       ? hojas.map(filaHoja).join('')
       : `<tr><td colspan="6"><div class="empty-state">
           <div class="empty-icon">⇄</div>
           <h3>Sin salidas programadas para esta fecha</h3>
-          <p>La cooperativa no tiene salidas programadas o en curso. Cambia la fecha o solicita la programación de una salida.</p>
+          <p>Ventanilla muestra las hojas publicadas de tu cooperativa. Si la salida está en el planificador, publícala desde Hoja de ruta y frecuencias.</p>
+          ${[['anterior', 'Ver fecha anterior'], ['siguiente', 'Ver próxima fecha']].filter(([clave]) => /^\d{4}-\d{2}-\d{2}$/.test(fechasDisponibles?.[clave] || ''))
+            .map(([clave, etiqueta]) => `<button type="button" class="btn btn-secondary btn-sm" data-fecha-salida="${App.escapar(fechasDisponibles[clave])}">${etiqueta} · ${App.escapar(App.fechaLarga(fechasDisponibles[clave]))}</button>`).join(' ')}
         </div></td></tr>`;
   }
 
   async function cargarHojas() {
+    const solicitud = ++solicitudHojas;
     if (!cooperativa) {
       aviso('Tu usuario no tiene una cooperativa asignada. Contacta al administrador para completar tu registro.', 'danger');
       tablaHojas.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">⚠</div><h3>Sin cooperativa asignada</h3><p>No se pueden consultar las salidas.</p></div></td></tr>`;
@@ -181,6 +188,7 @@
       const datos = await App.api('/oficinista/hojas', {
         query: { cooperativa, fecha: fechaInput.value }
       });
+      if (solicitud !== solicitudHojas) return;
       hojas = datos.hojas || [];
 
       if (hojaSeleccionada) {
@@ -194,8 +202,9 @@
         }
       }
 
-      renderHojas();
+      renderHojas(datos.fechasDisponibles);
     } catch (error) {
+      if (solicitud !== solicitudHojas) return;
       App.aviso(error.message, 'error');
       tablaHojas.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">!</div><h3>No se pudieron cargar las salidas</h3><p>${App.escapar(error.message)}</p></div></td></tr>`;
     }
@@ -618,6 +627,11 @@
   }
 
   tablaHojas.addEventListener('click', (evento) => {
+    const fechaAlternativa = evento.target.closest('[data-fecha-salida]');
+    if (fechaAlternativa) {
+      fechaInput.value = fechaAlternativa.dataset.fechaSalida;
+      return cambiarFecha();
+    }
     const boton = evento.target.closest('[data-hoja]');
     if (boton) seleccionarHoja(boton.dataset.hoja);
   });
@@ -662,12 +676,13 @@
   metodoPago.addEventListener('change', actualizarBotonEmitir);
   btnEmitir.addEventListener('click', emitirBoleto);
   btnRecargar.addEventListener('click', recargarTodo);
-  fechaInput.addEventListener('change', () => {
+  function cambiarFecha() {
     hojaSeleccionada = null;
     panelAsientos.hidden = true;
     limpiarSeleccionAsiento();
-    recargarTodo();
-  });
+    return recargarTodo();
+  }
+  fechaInput.addEventListener('change', cambiarFecha);
   async function descargarPdfEmitido() {
     const codigo = ultimoBoletoEmitido?.ID_BOL;
     if (!codigo) {
@@ -705,7 +720,7 @@
   btnImprimir.addEventListener('click', () => window.print());
   btnDescargarPdf?.addEventListener('click', descargarPdfEmitido);
 
-  fechaInput.value = App.hoyISO();
+  fechaInput.value = hoyVentanilla();
   marcadorInicial();
   recargarTodo();
 

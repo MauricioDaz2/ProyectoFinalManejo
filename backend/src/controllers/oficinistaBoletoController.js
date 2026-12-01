@@ -50,9 +50,9 @@ function fecha(valor) {
 }
 
 function hoyISO() {
-    const ahora = new Date();
-    const desfase = ahora.getTimezoneOffset() * 60000;
-    return new Date(ahora.getTime() - desfase).toISOString().slice(0, 10);
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(new Date());
 }
 
 function generarCodigoQR() {
@@ -304,6 +304,18 @@ async function listarHojasParaVentanilla(req, res) {
         const pool = await conectarBD();
         await liberarReservasVencidas(pool);
         const esquema = await columnasExtendidasOficinista(pool);
+        const hojasVendibles = `
+            FROM dbo.HOJAS_RUTAS H
+            INNER JOIN dbo.BUSES B ON B.ID_BUS = ${cc.effectiveBus()}
+            INNER JOIN dbo.FRECUENCIAS F ON F.ID_FRE = H.ID_FRE_PER
+            INNER JOIN dbo.COOPERATIVAS C ON C.ID_COP = F.ID_COP_PER
+            WHERE UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADA','PROGRAMADO','EN CURSO')
+              AND (@cooperativa IS NULL OR C.ID_COP = @cooperativa)
+              AND C.EST_COP = '1'
+              AND B.ID_COP_PER = C.ID_COP
+              AND ISNULL(F.EST_RES, '1') <> '0'
+              AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
+              AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)`;
 
         const resultado = await pool.request()
             .input('cooperativa', sql.VarChar(5), cooperativa || null)
@@ -319,18 +331,7 @@ async function listarHojasParaVentanilla(req, res) {
                          WHERE BO.ID_HOJ_PER = H.ID_HOJ
                             AND BO.EST_BOL IN ('PENDIENTE','RESERVADO','EMITIDO','PAGADO','USADO'))
                           AS ASIENTOS_OCUPADOS
-                 FROM dbo.HOJAS_RUTAS H
-                 INNER JOIN dbo.BUSES B ON B.ID_BUS = ${cc.effectiveBus()}
-                 INNER JOIN dbo.FRECUENCIAS F ON F.ID_FRE = H.ID_FRE_PER
-                 INNER JOIN dbo.COOPERATIVAS C ON C.ID_COP = F.ID_COP_PER
-                 WHERE H.FEC_PRO_HOJ = @fecha
-                  AND UPPER(H.EST_VIA_HOJ) IN ('PROGRAMADA','PROGRAMADO','EN CURSO')
-                  AND (@cooperativa IS NULL OR C.ID_COP = @cooperativa)
-                  AND C.EST_COP = '1'
-                  AND B.ID_COP_PER = C.ID_COP
-                  AND ISNULL(F.EST_RES, '1') <> '0'
-                  AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
-                  AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)
+                 ${hojasVendibles} AND H.FEC_PRO_HOJ = @fecha
                 ORDER BY C.NOM_COP, F.CIU_ORI_FRE, F.CIU_DES_FRE
             `);
 
@@ -350,11 +351,20 @@ async function listarHojasParaVentanilla(req, res) {
             };
         });
 
+        let fechasDisponibles = null;
+        if (!hojas.length) {
+            const fechas = await pool.request().input('cooperativa', sql.VarChar(5), cooperativa || null)
+                .input('fecha', sql.Date, fechaFiltro)
+                .query(`SELECT CONVERT(char(10), MAX(CASE WHEN H.FEC_PRO_HOJ < @fecha THEN H.FEC_PRO_HOJ END),23) AS anterior,
+                        CONVERT(char(10), MIN(CASE WHEN H.FEC_PRO_HOJ > @fecha THEN H.FEC_PRO_HOJ END),23) AS siguiente
+                        ${hojasVendibles}`);
+            fechasDisponibles = fechas.recordset[0] || null;
+        }
         return res.status(200).json({
             success: true,
             fecha: fechaFiltro,
             total: hojas.length,
-            hojas
+            hojas, fechasDisponibles
         });
     } catch (error) {
         return manejarError(res, 'listado de hojas para ventanilla', error);

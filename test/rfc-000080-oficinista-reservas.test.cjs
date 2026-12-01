@@ -314,6 +314,7 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
 
   // 2. Probar cálculo automático de precio y ocultamiento de ID_HOJ en Ventanilla
   const elsVentanilla = new Map();
+  let fechaSinSalidas = false;
   const getV = (id) => {
     if (!elsVentanilla.has(id)) {
       elsVentanilla.set(id, {
@@ -344,9 +345,12 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
       cerrarModal() {},
       textoBoton() {},
       restaurarBoton() {},
-      async api(route) {
+      async api(route, options) {
         if (route === '/oficinista/resumen') return { resumen: { BOLETOS_HOY: 1, VENDIDOS_HOY: 1, RESERVADOS_HOY: 0, VALIDADOS_HOY: 0, INGRESOS_HOY: 8, PROMEDIO_BOLETO: 8, HOJAS_HOY: 1 } };
         if (route === '/oficinista/hojas') {
+          if (fechaSinSalidas && options.query.fecha !== '2026-11-05') {
+            return { hojas: [], fechasDisponibles: { anterior: '2026-11-05', siguiente: null } };
+          }
           return {
             hojas: [{
               ID_HOJ: 'H0099', CIU_ORI_FRE: 'AMBATO', CIU_DES_FRE: 'GUAYAQUIL',
@@ -384,16 +388,23 @@ test('RFC-000080: vistas de Oficinista (Ventanilla y Validación) calculan tarif
   assert.doesNotMatch(getV('tablaHojas').innerHTML, /H0099 ·/);
 
   // Seleccionar salida y asiento VIP ('00002')
-  await getV('tablaHojas').events.click({ target: { closest: () => ({ dataset: { hoja: 'H0099' } }) } });
+  await getV('tablaHojas').events.click({ target: { closest: selector => selector === '[data-hoja]' ? { dataset: { hoja: 'H0099' } } : null } });
   await new Promise(setImmediate);
   assert.doesNotMatch(getV('subtituloAsientos').textContent, /H0099/);
 
   getV('mapaAsientosVenta').events.click({ target: { closest: () => ({ dataset: { asientoVenta: '00002' } }) } });
   assert.equal(getV('precioBoleto').value, '11.50');
   assert.equal(getV('metodoPago').value, 'EFECTIVO');
-
-  // Cambiar a tarifa tercera edad (50%) recalcula automáticamente a $5.75
   getV('tipoTarifaVentanilla').value = 'TERCERA_EDAD_50';
   getV('tipoTarifaVentanilla').events.change();
   assert.equal(getV('precioBoleto').value, '5.75');
+  fechaSinSalidas = true;
+  getV('fechaVentanilla').value = '2026-12-02';
+  await getV('fechaVentanilla').events.change();
+  assert.match(getV('tablaHojas').innerHTML, /data-fecha-salida="2026-11-05"/);
+  await getV('tablaHojas').events.click({ target: { closest: selector =>
+    selector === '[data-fecha-salida]' ? { dataset: { fechaSalida: '2026-11-05' } } : null } });
+  assert.equal(getV('fechaVentanilla').value, '2026-11-05');
+  assert.match(getV('tablaHojas').innerHTML, /data-hoja="H0099"/);
+
 });
