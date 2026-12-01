@@ -10,6 +10,10 @@ const reservableWeb = `UPPER(LTRIM(RTRIM(H.EST_VIA_HOJ))) IN ('PROGRAMADO','PROG
     AND F.FEC_HOR_INI_FRE <= H.FEC_PRO_HOJ
     AND (F.FEC_HOR_FIN_FRE IS NULL OR F.FEC_HOR_FIN_FRE >= H.FEC_PRO_HOJ)`;
 const activeTicket = "UPPER(LTRIM(RTRIM(ISNULL(EST_BOL,'')))) NOT IN ('CANCELADO','CANCELADA','ANULADO','ANULADA','INVALIDO','INVALIDA','VENCIDO','VENCIDA','RECHAZADO','RECHAZADA')";
+const activeSeatTicket = alias => `${activeTicket.replaceAll('EST_BOL', alias + '.EST_BOL')}
+    AND NOT (UPPER(LTRIM(RTRIM(ISNULL(${alias}.EST_BOL,'')))) IN ('RESERVADO','PENDIENTE')
+        AND NULLIF(LTRIM(RTRIM(${alias}.COM_PAG_URL)), '') IS NULL
+        AND ${alias}.FEC_EXP_RES_UTC IS NOT NULL AND ${alias}.FEC_EXP_RES_UTC <= SYSUTCDATETIME())`;
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const sqlErrors = {
     51201: 'OPERACION_OCUPADA',
@@ -63,4 +67,4 @@ async function checkSchedule(db, id, start, last) {
 async function scheduled() {}
 async function sale() {}
 
-module.exports = { enabled, today, allowedSheet, effectiveBus, reservableWeb, activeTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };
+module.exports = { enabled, today, allowedSheet, effectiveBus, reservableWeb, activeTicket, activeSeatTicket, fail, respond, date, lock, operation, checkSchedule, scheduled, sale };

@@ -264,8 +264,8 @@
   for (const floor of new Set(data.asientos.map(item => item.PIS_ASI))) {
    const seats = data.asientos.filter(item => item.PIS_ASI === floor).map((item, i) => ({
     ...item,
-    ETIQUETA: String(floor) + String(i + 1).padStart(2, '0'),
-    ESTADO_ASIENTO: item.estado === 'Disponible' ? 'LIBRE' : 'OCUPADO'
+    ETIQUETA: item.ETIQUETA || String(floor) + String(i + 1).padStart(2, '0'),
+    ESTADO_ASIENTO: item.ESTADO_ASIENTO || (item.estado === 'Disponible' ? 'LIBRE' : 'OCUPADO')
    }));
    const plan = element('div');
    plan.className = 'work-seat-scroll';
@@ -299,7 +299,7 @@
   $('workPassengers').replaceChildren();
   const count=value=>synced&&navigator.onLine&&Number.isInteger(value)?value:'No disponible';
   $('workPassengerSummary').textContent=`Boletos previstos: ${count(data.ocupacion.previstos)} · Validados: ${count(data.ocupacion.validados)} · A bordo registrados: ${count(data.operacionDisponible?data.ocupacion.aBordo:null)} · Descensos: ${count(data.ocupacion.descensos)}`;
-  for(const p of data.pasajeros){const row=element('tr'),actions=cell('Acción');row.append(cell('Boleto / titular',p.id+' · Titular: '+p.titular),cell('Asiento',p.asiento),cell('Tramo',p.origen+' → '+p.destino),cell('Estado',p.estado+' · '+p.estadoBoleto));
+  for(const p of data.pasajeros){const row=element('tr'),actions=cell('Acción');row.append(cell('Boleto / pasajero',p.id+' · '+(p.pasajero||'Titular: '+p.titular)),cell('Asiento',p.asiento),cell('Tramo',p.origen+' → '+p.destino),cell('Estado',p.estado+' · '+p.estadoBoleto));
    for(const [label,type]of p.estado==='A bordo'?[['Registrar descenso','DESCENSO']]:p.estado==='Pendiente de abordar'?[['Validar abordaje','ABORDAJE']]:[]){const b=element('button',label);b.type='button';const from=data.recorrido.findIndex(s=>normalized(s.NOMBRE)===normalized(p.origen)),to=data.recorrido.findIndex(s=>normalized(s.NOMBRE)===normalized(p.destino));b.disabled=!canBoard||(type==='ABORDAJE'?h.parada!==from:h.parada<=from||h.parada>to);b.addEventListener('click',()=>perform(type,{codigo:p.id}));actions.append(b);}row.append(actions);$('workPassengers').append(row);}
   if(!data.pasajeros.length){const row=element('tr'),td=element('td','No hay boletos registrados para este viaje.');td.colSpan=5;row.append(td);$('workPassengers').append(row);}
   $('workCapacity').textContent=(synced&&navigator.onLine?'':'Consulta anterior, sin confirmar. ')+`Capacidad: ${data.ocupacion.capacidad} · Comprometidos: ${data.ocupacion.confiable===false?'No disponible':data.ocupacion.comprometidos} · Disponibles: ${data.ocupacion.confiable===false?'No disponible':data.ocupacion.disponibles} · A bordo registrados: ${data.operacionDisponible?data.ocupacion.aBordo:'No disponible'}`;

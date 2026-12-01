@@ -82,6 +82,18 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   const journal=await (await call('/operacion/jornada')).json();assert.equal(journal.viajes.length,1);assert.equal(journal.viajes[0].id,'H0001');assert.equal((await call('/operacion/hojas/H0002')).status,404);
   const driver=await (await call('/operacion/hojas/H0001')).json();assert.equal(driver.pasajeros.length,0);assert.equal(driver.venta.disponible,false);
   const con=await (await call('/operacion/hojas/H0001','CON01')).json();assert.equal(con.pasajeros.length,1);assert.equal(con.pasajeros[0].estado,'Pendiente de abordar');
+  assert.equal(con.asientos[0].ESTADO_ASIENTO,'OCUPADO');
+  Object.assign(state.tickets[0],{EST_BOL:'RESERVADO',EST_REV_PAG:'EN_REVISION',NOM_PAS_BOL:'Pasajero de prueba'});
+  const reservado=await (await call('/operacion/hojas/H0001','CON01')).json();
+  assert.equal(reservado.asientos[0].ESTADO_ASIENTO,'RESERVADO');
+  assert.equal(reservado.pasajeros[0].asiento,'101');
+  assert.equal(reservado.pasajeros[0].pasajero,'Pasajero de prueba');
+  assert.equal(reservado.pasajeros[0].estado,'Pago en revisión');
+  state.tickets[0].ACTIVO=false;
+  const vencido=await (await call('/operacion/hojas/H0001','CON01')).json();
+  assert.equal(vencido.asientos[0].ESTADO_ASIENTO,'LIBRE');
+  assert.equal(vencido.pasajeros.length,0);
+  Object.assign(state.tickets[0],{EST_BOL:'PAGADO',EST_REV_PAG:null,ACTIVO:true});
   state.installed=false;assert.equal((await event('INICIO')).status,503);state.installed=true;
   state.users.DRV01.EST_USU='0';assert.equal((await call('/operacion/jornada')).status,401);state.users.DRV01.EST_USU='1';tokens.DRV01=store.create('DRV01');
  });

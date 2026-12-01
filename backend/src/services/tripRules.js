@@ -1,6 +1,6 @@
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const norm=v=>String(v??'').trim().toUpperCase();
-const cancelled=v=>['CANCELADO','ANULADO','INVALIDO','VENCIDO'].includes(norm(v));
+const cancelled=v=>['CANCELADO','CANCELADA','ANULADO','ANULADA','INVALIDO','INVALIDA','VENCIDO','VENCIDA','RECHAZADO','RECHAZADA'].includes(norm(v));
 function itinerary(sheet,configured=[]) {
  let rows;try{rows=sheet.RECORRIDO_JSON?JSON.parse(sheet.RECORRIDO_JSON):configured;}catch{throw fail(409,'El recorrido guardado no es válido.');}
  if(!Array.isArray(rows))throw fail(409,'El recorrido guardado no es válido.');

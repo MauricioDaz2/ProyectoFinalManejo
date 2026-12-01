@@ -35,10 +35,10 @@ async function stops(db,h,available=true) {
  return rules.itinerary(h,rows);
 }
 async function seats(db,h) {return (await req(db).input('bus',sql.VarChar(5),h.ID_BUS).query('SELECT A.ID_ASI,A.PIS_ASI,A.FIL_ASI,A.COL_ASI,A.UBI_ASI,A.ID_TIP_PER,T.NOM_TIP FROM dbo.ASIENTOS_BUS A JOIN dbo.TIPOS_ASIENTOS T ON T.ID_TIP=A.ID_TIP_PER WHERE A.ID_BUS_PER=@bus ORDER BY A.PIS_ASI,A.FIL_ASI,A.COL_ASI,A.ID_ASI')).recordset;}
-async function tickets(db,id,lock=false) {return (await req(db).input('sheet',sql.VarChar(5),id).query(`SELECT T.ID_BOL,T.ID_HOJ_PER,T.ID_ASI_PER,T.ORI_TRA_BOL,T.DES_TRA_BOL,T.EST_BOL,T.COD_QR_BOL,T.PRE_FIN_BOL,T.MET_PAG_BOL,T.FEC_COM_BOL,T.ID_USU_CON,U.NOM_USU,U.APE_USU FROM dbo.BOLETOS T ${lock?'WITH(UPDLOCK,HOLDLOCK)':''} LEFT JOIN dbo.USUARIOS U ON U.ID_USU=T.ID_USU_FIN WHERE T.ID_HOJ_PER=@sheet ORDER BY T.ID_ASI_PER,T.ID_BOL`)).recordset;}
+async function tickets(db,id,lock=false) {return (await req(db).input('sheet',sql.VarChar(5),id).query(`SELECT T.ID_BOL,T.ID_HOJ_PER,T.ID_ASI_PER,T.ORI_TRA_BOL,T.DES_TRA_BOL,T.EST_BOL,T.COD_QR_BOL,T.PRE_FIN_BOL,T.MET_PAG_BOL,T.FEC_COM_BOL,T.ID_USU_CON,T.NOM_PAS_BOL,T.EST_REV_PAG,CONVERT(bit,CASE WHEN ${cc.activeSeatTicket('T')} THEN 1 ELSE 0 END) AS ACTIVO,U.NOM_USU,U.APE_USU FROM dbo.BOLETOS T ${lock?'WITH(UPDLOCK,HOLDLOCK)':''} LEFT JOIN dbo.USUARIOS U ON U.ID_USU=T.ID_USU_FIN WHERE T.ID_HOJ_PER=@sheet ORDER BY T.ID_ASI_PER,T.ID_BOL`)).recordset;}
 async function events(db,id) {return (await req(db).input('sheet',sql.VarChar(5),id).query('SELECT E.*,U.NOM_USU,U.APE_USU FROM dbo.HOJA_EVENTOS E JOIN dbo.USUARIOS U ON U.ID_USU=E.ID_USU WHERE E.ID_HOJ=@sheet ORDER BY E.FECHA_UTC DESC')).recordset;}
 function ticketPreparation(sold,places,route) {
- const active=sold.filter(t=>!rules.cancelled(t.EST_BOL));let consistent=true;
+ const active=sold.filter(t=>t.ACTIVO!==false&&!rules.cancelled(t.EST_BOL));let consistent=true;
  try{const ranges=[];for(const t of active){const range=rules.segment(t,route);if(!places.some(s=>s.ID_ASI===t.ID_ASI_PER)||ranges.some(r=>r.seat===t.ID_ASI_PER&&r.start<range.end&&range.start<r.end))consistent=false;ranges.push({...range,seat:t.ID_ASI_PER});}}catch{consistent=false;}
  return {label:'Boletos y asientos consistentes con el recorrido',ok:consistent};
 }
@@ -58,12 +58,33 @@ async function journal(user) {
 async function detail(user,id) {
  const db=await conectarBD(),available=await installed(db),h=await sheet(db,user,id),route=await stops(db,h,available),places=await seats(db,h),sold=await tickets(db,id),log=available?await events(db,id):[];
  let agenda;try{agenda=!['PROGRAMADO','PROGRAMADA'].includes(norm(h.EST_VIA_HOJ))?{label:'Recorrido ya iniciado o cerrado',ok:true}:available?await schedule.work(db,h,{exclude:id}):{label:'Agenda operativa no disponible',ok:false};}catch(e){if(e.status!==409)throw e;agenda={label:e.message,ok:false};}
- const occupants=sold.filter(t=>!rules.cancelled(t.EST_BOL));
- const seatRows=places.map(p=>({...p,estado:occupants.some(t=>t.ID_ASI_PER===p.ID_ASI)?'Comprometido':'Disponible'}));
- let plantilla = null;
- try { plantilla = JSON.parse(h.PLANTILLA_JSON); } catch {}
- const passengers=user.rolId==='R004'?sold.map(t=>{const own=log.filter(e=>e.ID_BOL===t.ID_BOL);return {id:t.ID_BOL,asiento:t.ID_ASI_PER,origen:t.ORI_TRA_BOL,destino:t.DES_TRA_BOL,titular:[t.NOM_USU,t.APE_USU].filter(Boolean).join(' ')||'Sin titular registrado',estado:rules.cancelled(t.EST_BOL)?'No válido':own.some(e=>e.TIPO==='DESCENSO')?'Descendió':own.some(e=>e.TIPO==='ABORDAJE')?'A bordo':norm(t.EST_BOL)==='USADO'?'Usado previamente; abordaje sin registro operativo':'Pendiente de abordar',estadoBoleto:t.EST_BOL};}):[];
- return {viaje:summary(h),operacionDisponible:available,recorrido:route,preparacion:[...rules.preparation(h,places),ticketPreparation(sold,places,route),agenda],asientos:seatRows,plantilla,modeloPlantilla:h.MOD_PLA_BUS,ocupacion:{...rules.segmentAvailability(places,sold,route),capacidad:places.length,comprometidos:seatRows.filter(s=>s.estado==='Comprometido').length,disponibles:seatRows.filter(s=>s.estado==='Disponible').length,validados:available?log.filter(e=>e.TIPO==='ABORDAJE').length:null,descensos:available?log.filter(e=>e.TIPO==='DESCENSO').length:null,previstos:occupants.length,aBordo:sold.filter(t=>log.some(e=>e.ID_BOL===t.ID_BOL&&e.TIPO==='ABORDAJE')&&!log.some(e=>e.ID_BOL===t.ID_BOL&&e.TIPO==='DESCENSO')).length},pasajeros:passengers,boletosRegistrados:user.rolId==='R004'?sold.filter(t=>t.ID_USU_CON===user.id).map(t=>({id:t.ID_BOL,fecha:t.FEC_COM_BOL,importe:t.PRE_FIN_BOL,metodo:t.MET_PAG_BOL,estado:t.EST_BOL})):[],eventos:log.filter(e=>user.rolId==='R004'||!e.ID_BOL).map(e=>({tipo:e.TIPO,fecha:e.FECHA_UTC,detalle:e.DETALLE,parada:e.ORDEN,boleto:e.ID_BOL,propio:e.ID_USU===user.id,autor:[e.NOM_USU,e.APE_USU].join(' ')})),venta:{disponible:false,motivo:'Falta una tarifa por tramo y un control de cupos compartido con reservas y ventanilla. No se confirmarán cobros.',cotizacion:null}};
+ const occupants=sold.filter(t=>t.ACTIVO!==false&&!rules.cancelled(t.EST_BOL));
+ const numeros=new Map();
+ const seatRows=places.map(p=>{
+  const n=(numeros.get(p.PIS_ASI)||0)+1;
+  numeros.set(p.PIS_ASI,n);
+  const boletos=occupants.filter(t=>t.ID_ASI_PER===p.ID_ASI);
+  const estado=boletos.some(t=>!['RESERVADO','PENDIENTE'].includes(norm(t.EST_BOL)))?'OCUPADO':boletos.length?'RESERVADO':'LIBRE';
+  return {...p,ETIQUETA:String(p.PIS_ASI)+String(n).padStart(2,'0'),ESTADO_ASIENTO:estado,
+   estado:{LIBRE:'Disponible',RESERVADO:'Reservado',OCUPADO:'Ocupado'}[estado]};
+ });
+ const etiquetas=new Map(seatRows.map(p=>[p.ID_ASI,p.ETIQUETA]));
+ let plantilla=null;
+ try { plantilla=JSON.parse(h.PLANTILLA_JSON); } catch {}
+ const passengers=user.rolId==='R004'?occupants.map(t=>{
+  const own=log.filter(e=>e.ID_BOL===t.ID_BOL);
+  const status=norm(t.EST_BOL);
+  const estado=own.some(e=>e.TIPO==='DESCENSO')?'Descendió':
+   own.some(e=>e.TIPO==='ABORDAJE')?'A bordo':
+   status==='USADO'?'Usado previamente; abordaje sin registro operativo':
+   ['OK','EMITIDO','PAGADO','CONFIRMADO'].includes(status)?'Pendiente de abordar':
+   norm(t.EST_REV_PAG)==='EN_REVISION'?'Pago en revisión':
+   ['RESERVADO','PENDIENTE'].includes(status)?'Reserva pendiente':'Boleto no habilitado para abordar';
+  return {id:t.ID_BOL,asiento:etiquetas.get(t.ID_ASI_PER)||t.ID_ASI_PER,origen:t.ORI_TRA_BOL,destino:t.DES_TRA_BOL,
+   pasajero:t.NOM_PAS_BOL?.trim()||null,titular:[t.NOM_USU,t.APE_USU].filter(Boolean).join(' ')||'Sin titular registrado',
+   estado,estadoBoleto:status};
+ }):[];
+ return {viaje:summary(h),operacionDisponible:available,recorrido:route,preparacion:[...rules.preparation(h,places),ticketPreparation(sold,places,route),agenda],asientos:seatRows,plantilla,modeloPlantilla:h.MOD_PLA_BUS,ocupacion:{...rules.segmentAvailability(places,occupants,route),capacidad:places.length,reservados:seatRows.filter(s=>s.ESTADO_ASIENTO==='RESERVADO').length,ocupados:seatRows.filter(s=>s.ESTADO_ASIENTO==='OCUPADO').length,comprometidos:seatRows.filter(s=>s.ESTADO_ASIENTO!=='LIBRE').length,disponibles:seatRows.filter(s=>s.estado==='Disponible').length,validados:available?log.filter(e=>e.TIPO==='ABORDAJE').length:null,descensos:available?log.filter(e=>e.TIPO==='DESCENSO').length:null,previstos:occupants.length,aBordo:sold.filter(t=>log.some(e=>e.ID_BOL===t.ID_BOL&&e.TIPO==='ABORDAJE')&&!log.some(e=>e.ID_BOL===t.ID_BOL&&e.TIPO==='DESCENSO')).length},pasajeros:passengers,boletosRegistrados:user.rolId==='R004'?sold.filter(t=>t.ID_USU_CON===user.id).map(t=>({id:t.ID_BOL,fecha:t.FEC_COM_BOL,importe:t.PRE_FIN_BOL,metodo:t.MET_PAG_BOL,estado:t.EST_BOL})):[],eventos:log.filter(e=>user.rolId==='R004'||!e.ID_BOL).map(e=>({tipo:e.TIPO,fecha:e.FECHA_UTC,detalle:e.DETALLE,parada:e.ORDEN,boleto:e.ID_BOL,propio:e.ID_USU===user.id,autor:[e.NOM_USU,e.APE_USU].join(' ')})),venta:{disponible:false,motivo:'Falta una tarifa por tramo y un control de cupos compartido con reservas y ventanilla. No se confirmarán cobros.',cotizacion:null}};
 }
 async function transaction(work) {const db=await conectarBD();await ready(db);const tx=new sql.Transaction(db);await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);try{const result=await work(tx);await tx.commit();return result;}catch(e){await tx.rollback().catch(()=>{});throw e;}}
 async function actor(db,user) {

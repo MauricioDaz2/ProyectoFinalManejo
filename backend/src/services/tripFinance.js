@@ -50,7 +50,7 @@ async function quote(db, h) {
             SELECT TOP (1) CASE WHEN UPPER(LTRIM(RTRIM(T.EST_BOL))) IN ('RESERVADO','PENDIENTE')
                 THEN 'RESERVADO' ELSE 'OCUPADO' END AS ESTADO_ASIENTO
             FROM dbo.BOLETOS T WHERE T.ID_HOJ_PER=@hoja AND T.ID_ASI_PER=A.ID_ASI
-              AND ${cc.activeTicket.replaceAll('EST_BOL','T.EST_BOL')}
+              AND ${cc.activeSeatTicket('T')}
             ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(T.EST_BOL))) IN ('RESERVADO','PENDIENTE') THEN 1 ELSE 0 END
         ) ocupacion
         WHERE H.ID_HOJ=@hoja ORDER BY A.PIS_ASI,FIL_ASI,COL_ASI,A.ID_ASI;`);
