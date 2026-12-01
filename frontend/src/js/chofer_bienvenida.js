@@ -40,7 +40,9 @@
   return {key,body:{...fields,operacion:tokens.get(key)}};
  }
  function showChange(){
-  const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(quote?.asientos.find(a=>a.ID_ASI===seat)?.precio ?? quote?.precio)*100);
+  const custom=$('workCustomFare');
+  const price=(!custom.disabled && custom.value) || quote?.asientos.find(a=>a.ID_ASI===seat)?.precio || quote?.precio;
+  const difference=Math.round(Number($('workCash').value)*100)-Math.round(Number(price)*100);
   $('workChange').textContent=!$('workCash').value||!quote?.disponible?'':difference<0?'Efectivo insuficiente':`Vuelto: ${usd(difference/100)}`;
  }
  function renderSaleSeats({asientos,plantilla}){
@@ -114,9 +116,15 @@
  }
  async function loadSale(){
   saleForm().disabled=true;quote=null;seat=null;
+  $('workCustomFare').value='';
+  $('workCustomFare').disabled=true;
+  $('workCustomFareLabel').hidden=true;
   $('workSaleSeats').replaceChildren();$('workSaleReason').textContent='Consultando viaje en curso…';
   try{
    quote=await request('/operacion/venta');
+   const editable=role==='R006' && quote.conParadas && quote.disponible;
+   $('workCustomFareLabel').hidden=!editable;
+   $('workCustomFare').disabled=!editable;
    $('workSaleOrigin').value=quote.origen||'';
    $('workSaleDestination').replaceChildren(...quote.destinos.map(p=>{
     const option=element('option',p.NOMBRE);option.value=p.ORDEN;return option;
@@ -135,7 +143,9 @@
   if(sendingSale||!quote?.disponible)return;
   if(!seat){$('workSaleReason').textContent='Selecciona un asiento libre.';return;}
   const path=`/operacion/hojas/${quote.id}/venta`;
-  const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:$('workCash').value});
+  const custom=$('workCustomFare');
+  const {key,body}=payload(path,{asiento:seat,destino:Number($('workSaleDestination').value),efectivo:$('workCash').value,
+   ...(!custom.disabled && custom.value ? {precio:custom.value} : {})});
   sendingSale=true;saleForm().disabled=true;
   try{
    const sale=await request(path,body);tokens.delete(key);$('workCash').value='';
@@ -287,7 +297,7 @@
   document.querySelectorAll('[data-controller]').forEach(n=>{n.hidden=role!=='R004';});document.querySelectorAll('[data-driver]').forEach(n=>{n.hidden=role!=='R006';});document.querySelectorAll('[data-section]').forEach(n=>n.addEventListener('click',()=>show(n.dataset.section)));document.querySelectorAll('[data-action]').forEach(n=>n.addEventListener('click',()=>perform(n.dataset.action)));
   $('workMenu').addEventListener('click',()=>{const expanded=$('workMenu').getAttribute('aria-expanded')!=='true';$('workMenu').setAttribute('aria-expanded',String(expanded));$('workNav').classList.toggle('is-expanded',expanded);});
   $('workChecklist').addEventListener('click',()=>{$('tripPreparation').scrollIntoView({block:'center',behavior:'smooth'});$('tripPreparation').focus();});$('workReport').addEventListener('click',()=>{show('operaciones');$('workNoteText').focus();});
-  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);loaded=true;await identity();await refresh();
+  $('workTrip').addEventListener('change',()=>{selected=$('workTrip').value;stopCamera();loadTrip();});$('workRefresh').addEventListener('click',refresh);$('workValidate').addEventListener('submit',e=>{e.preventDefault();perform('ABORDAJE',{codigo:$('workCode').value});});$('workNote').addEventListener('submit',e=>{e.preventDefault();perform('NOVEDAD',{detalle:$('workNoteText').value});});$('workSale').addEventListener('submit',submitSale);$('workExpense').addEventListener('submit',submitExpense);$('workCash').addEventListener('input',showChange);$('workCustomFare').addEventListener('input',showChange);$('workCamera').addEventListener('click',camera);$('workCameraStop').addEventListener('click',stopCamera);loaded=true;await identity();await refresh();
  }
  window.addEventListener('offline',()=>{synced=false;if(loaded){connection();if(detail)render(detail);status('Sin conexión. Datos desactualizados: consulta únicamente. No se confirmarán ventas ni validaciones.');}stopCamera();});window.addEventListener('online',()=>{if(loaded)refresh();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else if(loaded)refresh();});window.addEventListener('pagehide',stopCamera);window.addEventListener('transport:logout',()=>{disposed=true;readSequence++;stopCamera();if(loaded)clear();pending.clear();});
  const timer=setInterval(()=>{if(loaded&&!document.hidden&&!busy&&navigator.onLine)refresh();},30000);

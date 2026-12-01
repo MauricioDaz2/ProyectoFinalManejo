@@ -6,7 +6,7 @@
  <button type="button" data-section="jornada" aria-current="page"><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#calendar"/></svg>Mi jornada</button>
  <button type="button" data-section="agenda"><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#clock"/></svg>Mi agenda</button>
  <button type="button" data-section="pasajeros" data-controller><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#people"/></svg>Pasajeros</button>
- <button type="button" data-section="validar" data-controller><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#ticket"/></svg>Validar boleto</button>
+ <button type="button" data-section="validar"><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#ticket"/></svg>Validar boleto</button>
  <button id="workMenu" type="button" aria-expanded="false" aria-controls="workNavExtra">Más opciones <span aria-hidden="true">⌄</span></button>
  <div id="workNavExtra" class="work-nav-extra">
   <button type="button" data-section="ocupacion"><svg aria-hidden="true"><use href="../../assets/worker_icons.svg#people"/></svg>Ocupación</button>
@@ -39,6 +39,7 @@
     <p class="work-hint">Verde: libre. Rojo: ocupado.</p>
     <div id="workSaleSeats" aria-label="Asientos del bus"></div>
     <label>Tarifa sugerida<input id="workTotal" readonly></label>
+    <label id="workCustomFareLabel" hidden>Tarifa acordada del tramo (USD)<input id="workCustomFare" type="number" min="0.01" max="99999999.99" step="0.01" disabled></label>
     <label>Efectivo recibido<input id="workCash" type="number" min="0" max="99999999.99" step="0.01" required></label>
     <output id="workChange" for="workCash"></output>
     <button type="submit">Confirmar venta</button>

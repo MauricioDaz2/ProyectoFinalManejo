@@ -54,7 +54,8 @@ async function quote(db, h) {
         // Las unidades con diseños antiguos conservan el mapa de asientos registrados.
     }
     const available = Boolean(origin?.COMERCIAL && origin.NOMBRE.length <= 20 && destinations.length && price > 0);
-    return { id: h.ID_HOJ, origen: origin?.NOMBRE, destinos: destinations, precio: price, disponible: available, plantilla, asientos: result.recordsets[1].map(seat => ({ ...seat, precio: (Number(price) || 0) + Number(seat.REC_PERS_ASI || 0) })) };
+    return { id: h.ID_HOJ, origen: origin?.NOMBRE, destinos: destinations, precio: price, disponible: available,
+        conParadas: route.length > 2, plantilla, asientos: result.recordsets[1].map(seat => ({ ...seat, precio: (Number(price) || 0) + Number(seat.REC_PERS_ASI || 0) })) };
 }
 
 async function current(user, id) {
@@ -64,6 +65,8 @@ async function current(user, id) {
 
 async function sell(user, id, body) {
     const cash = money(body.efectivo);
+    const enteredPrice = body.precio == null ? null : money(body.precio);
+    if (enteredPrice !== null && enteredPrice <= 0) throw fail(400, 'Introduce una tarifa mayor a cero.');
     const token = operation(body.operacion);
     return trip.transaction(async db => {
         await cc.lock(db);
@@ -74,7 +77,8 @@ async function sell(user, id, body) {
                    T.ID_HOJ_PER hoja, V.ID_USU actor, V.EFECTIVO efectivo
             FROM dbo.HOJA_VENTAS_BORDO V JOIN dbo.BOLETOS T ON T.ID_BOL=V.ID_BOL WHERE V.ID_OPERACION=@token`)).recordset[0];
         if (prior) {
-            if (prior.hoja !== h.ID_HOJ || prior.actor !== user.id || prior.asiento !== body.asiento || money(prior.efectivo) !== cash) {
+            if (prior.hoja !== h.ID_HOJ || prior.actor !== user.id || prior.asiento !== body.asiento || money(prior.efectivo) !== cash
+                || (enteredPrice !== null && money(prior.precio) !== enteredPrice)) {
                 throw fail(409, 'Identificador de venta en uso.');
             }
             return { boleto: prior.boleto, vuelto: prior.vuelto, precio: prior.precio };
@@ -86,7 +90,8 @@ async function sell(user, id, body) {
         if (!destination) throw fail(400, 'Selecciona un destino posterior autorizado.');
         const selected = q.asientos.find(a => a.ID_ASI === body.asiento && a.libre);
         if (!selected) throw fail(409, 'El asiento ya no está disponible.');
-        const price = money(selected.precio.toFixed(2));
+        if (enteredPrice !== null && (user.rolId !== 'R006' || !q.conParadas)) throw fail(403, 'Solo el chofer puede ingresar la tarifa de un viaje con paradas.');
+        const price = enteredPrice ?? money(selected.precio.toFixed(2));
         if (cash < price) throw fail(400, 'El efectivo recibido es inferior a la tarifa.');
 
         for (let attempt = 0; attempt < 10; attempt++) {

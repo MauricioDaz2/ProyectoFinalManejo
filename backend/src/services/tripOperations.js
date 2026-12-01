@@ -75,7 +75,7 @@ async function verifyScheduler(db,user) {
 }
 async function event(user,id,body) {
  operator(user);const action=body?.tipo;
- const allowed=user.rolId==='R006'?['INICIO','LLEGADA','CONTINUAR','FIN','NOVEDAD']:['ABORDAJE','DESCENSO','NOVEDAD'];
+ const allowed=user.rolId==='R006'?['INICIO','LLEGADA','CONTINUAR','FIN','NOVEDAD','ABORDAJE']:['ABORDAJE','DESCENSO','NOVEDAD'];
  if(!allowed.includes(action))throw fail(403,'Esta acción no corresponde a tu rol.');
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.evento||''))throw fail(400,'Identificador de operación inválido.');
  const note=typeof body.detalle==='string'?body.detalle.trim():'';

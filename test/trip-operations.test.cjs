@@ -76,12 +76,12 @@ test('portales: flujo HTTP operativo con transacciones aisladas',async t=>{
   state.users.DRV01.EST_USU='0';assert.equal((await call('/operacion/jornada')).status,401);state.users.DRV01.EST_USU='1';tokens.DRV01=store.create('DRV01');
  });
  await t.test('QR, abordaje simultáneo e idempotencia',async()=>{
-  assert.equal((await event('INICIO','CON01')).status,403);assert.equal((await event('ABORDAJE','DRV01',{codigo:'B0001'})).status,403);
+  assert.equal((await event('INICIO','CON01')).status,403);assert.equal((await event('ABORDAJE','ALT01',{codigo:'B0001'})).status,404);
   assert.equal((await event('ABORDAJE','CON01',{codigo:'QR-FORJADO'})).status,404);
   const id=crypto.randomUUID(),a={tipo:'ABORDAJE',evento:id,codigo:'QR-TEST-ONE'};
-  const b={tipo:'ABORDAJE',evento:crypto.randomUUID(),codigo:'B0001'};
-  const responses=await Promise.all([call('/operacion/hojas/H0001/eventos','CON01',a),call('/operacion/hojas/H0001/eventos','CON01',b)]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
-  assert.equal((await call('/operacion/hojas/H0001/eventos','CON01',responses[0].status===200?a:b)).status,200);assert.equal(state.events.filter(e=>e.TIPO==='ABORDAJE').length,1);assert.equal(state.tickets[0].EST_BOL,'USADO');
+  const b={tipo:'ABORDAJE',evento:crypto.randomUUID(),codigo:'B0001',vehiculoDetenido:true};
+  const responses=await Promise.all([call('/operacion/hojas/H0001/eventos','CON01',a),call('/operacion/hojas/H0001/eventos','DRV01',b)]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await call('/operacion/hojas/H0001/eventos',responses[0].status===200?'CON01':'DRV01',responses[0].status===200?a:b)).status,200);assert.equal(state.events.filter(e=>e.TIPO==='ABORDAJE').length,1);assert.equal(state.tickets[0].EST_BOL,'USADO');
   assert.equal((await event('DESCENSO','CON01',{codigo:'B0001'})).status,409);
  });
  await t.test('inicio único, llegada, descenso sin liberar cupo, finalización e historial',async()=>{
