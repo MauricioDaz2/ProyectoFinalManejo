@@ -117,6 +117,9 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   get('rotacionBtnGrupo').events.click();
   get('rotacionFrecuenciasGrupo').selectedOptions = [{ value: 'F0001' }];
   get('rotacionFormGrupo').events.submit({ preventDefault() {} });
+  assert.doesNotMatch(get('rotacionTabla').innerHTML, /LOJA - CUENCA/);
+  assert.match(get('rotacionTabla').innerHTML, /No hay frecuencias activas sin grupo/);
+  await get('tabGrupos').events.click();
   assert.doesNotMatch(get('rotacionTabla').innerHTML, /Ambato|Quito|25\/11/);
   assert.match(get('rotacionUnidades').innerHTML, /040.*041/);
   get('rotacionFecha').value = '2026-12-02';
@@ -126,7 +129,7 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   const recarga = montarUI(almacen, 'CP001', api);
   await tick();
   assert.match(recarga('rotacionTabla').innerHTML, /02\/12/);
-  assert.match(recarga('rotacionTabla').innerHTML, /Llegada estimada 11:00/);
+  assert.doesNotMatch(recarga('rotacionTabla').innerHTML, /LOJA - CUENCA/);
   frecuencias.push({ ...frecuencias[0], ID_FRE: 'F0002', CIU_ORI_FRE: 'NUEVA' });
   flota.push({ ID_BUS: 'B0003', NUM_BUS: '042' });
   await recarga('window').events['coop:frecuencias-updated']();
@@ -134,9 +137,11 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   await recarga('tabGrupos').events.click();
   assert.equal(recarga('panelGrupos').child, recarga('rotacionApp'));
   assert.match(recarga('rotacionTabla').innerHTML, /LOJA - CUENCA/);
+  assert.match(recarga('rotacionTabla').innerHTML, /Llegada estimada 11:00/);
   assert.doesNotMatch(recarga('rotacionTabla').innerHTML, /NUEVA - CUENCA/);
   await recarga('tabRotacion').events.click();
   assert.equal(recarga('panelRotacion').child, recarga('rotacionApp'));
+  assert.doesNotMatch(recarga('rotacionTabla').innerHTML, /LOJA - CUENCA/);
   assert.match(recarga('rotacionUnidadDisponible').innerHTML, /042/);
   recarga('rotacionTabla').events.change({ target: { dataset: { reemplazarBus: 'B0001' }, value: 'B0003' } });
   assert.match(recarga('rotacionUnidades').innerHTML, /042.*041/);

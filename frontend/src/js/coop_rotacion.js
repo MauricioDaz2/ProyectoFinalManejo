@@ -333,13 +333,16 @@
       aviso.hidden = false;
     }
 
+    function frecuenciasDeLaVista(grupo) {
+      if (vistaIndividual) return (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
+      const vinculadas = new Set(estado.grupos.flatMap(g => g.frecuencias || []));
+      return frecuencias.filter(f => !vinculadas.has(f.ID_FRE));
+    }
+
     function render() {
       const grupo = grupoActivo(estado);
       const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
-      const vinculadas = (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
-      const ordenFrecuencias = vistaIndividual ? vinculadas : [
-        ...vinculadas, ...frecuencias.filter(f => !grupo.frecuencias?.includes(f.ID_FRE))
-      ];
+      const ordenFrecuencias = frecuenciasDeLaVista(grupo);
       const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias, viajesActivos) : null;
       if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
@@ -367,7 +370,9 @@
         const hora = fila.hora ? `<span class="rotacion-hora">${escapar(fila.hora)}</span>` : '';
         return `<tr data-fila="${fila.id}"><th scope="row"><strong>${escapar(fila.titulo)}</strong>${hora}</th>${celdas}</tr>`;
       }).join('');
-      tabla.innerHTML = `<thead><tr><th scope="col">Origen - Destino / Hora</th>${cabecera}</tr></thead><tbody>${filas}</tbody>`;
+      const avisoVacio = usarCatalogo && !filasCatalogo.length
+        ? `<tr><td colspan="${grupo.fechas.length + 1}">${vistaIndividual ? 'Este grupo no tiene frecuencias activas.' : 'No hay frecuencias activas sin grupo.'}</td></tr>` : '';
+      tabla.innerHTML = `<thead><tr><th scope="col">Origen - Destino / Hora</th>${cabecera}</tr></thead><tbody>${avisoVacio}${filas}</tbody>`;
       unidades.innerHTML = grupo.buses.map((b, i) => `<li>Bus número ${i + 1}: <strong>${escapar(numeroBus(b) ?? 'No disponible')}</strong></li>`).join('');
       if (agregarUnidad && unidadDisponible) {
         const restantes = [...flota.values()].filter(bus => !grupo.buses.includes(bus.ID_BUS));
@@ -475,12 +480,10 @@
     el('rotacionCancelarGrupo')?.addEventListener('click', () => { if (formGrupo) formGrupo.hidden = true; });
 
     el('rotacionBtnGenerar')?.addEventListener('click', () => {
-      if (usarCatalogo && !(vistaIndividual
-        ? frecuencias.some(f => grupoActivo(estado).frecuencias?.includes(f.ID_FRE))
-        : frecuencias.length)) {
+      if (usarCatalogo && !frecuenciasDeLaVista(grupoActivo(estado)).length) {
         mostrar({ ok: false, mensaje: vistaIndividual
           ? 'Vincula una frecuencia activa al grupo para generar la rotación.'
-          : 'Registra una frecuencia activa para generar la rotación.' });
+          : 'No hay frecuencias activas sin grupo para generar la rotación.' });
         return;
       }
       const r = generar(grupoActivo(estado));
