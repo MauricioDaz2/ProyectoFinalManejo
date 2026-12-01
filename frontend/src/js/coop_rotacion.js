@@ -304,6 +304,7 @@
     let flota = new Map();
     let frecuencias = [];
     let viajesActivos = [];
+    let vistaIndividual = false;
     let solicitud = 0;
 
     const el = (id) => doc.getElementById(id);
@@ -318,7 +319,7 @@
     const formGrupo = el('rotacionFormGrupo');
     const selectGrupo = el('rotacionSelectGrupo');
     const grupoVisible = usarCatalogo ? el('rotacionGrupoVisible') : null;
-    const sinGrupo = usarCatalogo ? el('rotacionSinGrupo') : null;
+    const filtroGrupo = usarCatalogo ? el('rotacionFiltroGrupo') : null;
     const inputNombre = el('rotacionNombreGrupo');
     const inputsBus = [0, 1, 2, 3].map((i) => el(`rotacionBus${i + 1}`));
     const frecuenciasGrupo = usarCatalogo ? el('rotacionFrecuenciasGrupo') : null;
@@ -335,7 +336,10 @@
     function render() {
       const grupo = grupoActivo(estado);
       const numeroBus = id => usarCatalogo ? flota.get(id)?.NUM_BUS : id;
-      const ordenFrecuencias = (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
+      const vinculadas = (grupo.frecuencias || []).map(id => frecuencias.find(f => f.ID_FRE === id)).filter(Boolean);
+      const ordenFrecuencias = vistaIndividual ? vinculadas : [
+        ...vinculadas, ...frecuencias.filter(f => !grupo.frecuencias?.includes(f.ID_FRE))
+      ];
       const plan = usarCatalogo ? planificarTurnos(grupo, ordenFrecuencias, viajesActivos) : null;
       if (nombreGrupo) nombreGrupo.textContent = grupo.nombre;
       const cabecera = grupo.fechas.map((f) => `<th scope="col" title="${escapar(f)}">${formatoCorto(f)}</th>`).join('');
@@ -374,15 +378,6 @@
         selectGrupo.innerHTML = estado.grupos.map((g) => `<option value="${escapar(g.id)}"${g.id === grupo.id ? ' selected' : ''}>${escapar(g.nombre)}</option>`).join('');
       }
       if (grupoVisible) grupoVisible.innerHTML = selectGrupo.innerHTML;
-      if (sinGrupo) {
-        const vinculadas = new Set(estado.grupos.flatMap(g => g.frecuencias || []));
-        sinGrupo.innerHTML = frecuencias.filter(f => !vinculadas.has(f.ID_FRE)).map(f => `<tr>
-          <td>${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)}</td>
-          <td>${escapar(f.HORA_SAL_FRE || '—')}</td><td>${escapar(f.HORA_LLE_FRE || '—')}</td>
-          <td><select class="filter-select" data-vincular-frecuencia="${escapar(f.ID_FRE)}" aria-label="Grupo para ${escapar(f.CIU_ORI_FRE)} - ${escapar(f.CIU_DES_FRE)}">
-          <option value="">Selecciona un grupo</option>${estado.grupos.map(g => `<option value="${escapar(g.id)}">${escapar(g.nombre)}</option>`).join('')}
-          </select></td></tr>`).join('') || '<tr><td colspan="4">No hay frecuencias activas sin grupo.</td></tr>';
-      }
     }
 
     function guardarCambio() {
@@ -395,17 +390,6 @@
       if (!formGrupo.hidden) abrirFormGrupo(grupoActivo(estado));
       render();
       guardarCambio();
-    });
-
-    sinGrupo?.addEventListener('change', event => {
-      const id = event.target.dataset?.vincularFrecuencia;
-      const grupo = estado.grupos.find(g => g.id === event.target.value);
-      if (!grupo || !frecuencias.some(f => f.ID_FRE === id) || estado.grupos.some(g => g.frecuencias?.includes(id))) return;
-      grupo.frecuencias = [...(grupo.frecuencias || []), id];
-      estado.grupoActivo = grupo.id;
-      render();
-      guardarCambio();
-      global.App.aviso?.('Frecuencia vinculada a ' + grupo.nombre + '.', 'success');
     });
 
     el('rotacionAgregarBus')?.addEventListener('click', () => {
@@ -491,8 +475,12 @@
     el('rotacionCancelarGrupo')?.addEventListener('click', () => { if (formGrupo) formGrupo.hidden = true; });
 
     el('rotacionBtnGenerar')?.addEventListener('click', () => {
-      if (usarCatalogo && !grupoActivo(estado).frecuencias?.length) {
-        mostrar({ ok: false, mensaje: 'Registra una frecuencia activa para generar la rotación.' });
+      if (usarCatalogo && !(vistaIndividual
+        ? frecuencias.some(f => grupoActivo(estado).frecuencias?.includes(f.ID_FRE))
+        : frecuencias.length)) {
+        mostrar({ ok: false, mensaje: vistaIndividual
+          ? 'Vincula una frecuencia activa al grupo para generar la rotación.'
+          : 'Registra una frecuencia activa para generar la rotación.' });
         return;
       }
       const r = generar(grupoActivo(estado));
@@ -535,8 +523,15 @@
 
     if (usarCatalogo) {
       for (const boton of controles) if (boton) boton.disabled = true;
-      el('tabRotacion')?.addEventListener('click', actualizarCatalogo);
-      el('tabGrupos')?.addEventListener('click', actualizarCatalogo);
+      const abrirVista = individual => {
+        vistaIndividual = individual;
+        el(individual ? 'panelGrupos' : 'panelRotacion')?.append(raiz);
+        if (filtroGrupo) filtroGrupo.hidden = !individual;
+        render();
+        return actualizarCatalogo();
+      };
+      el('tabRotacion')?.addEventListener('click', () => abrirVista(false));
+      el('tabGrupos')?.addEventListener('click', () => abrirVista(true));
       global.addEventListener('coop:frecuencias-updated', actualizarCatalogo);
       await actualizarCatalogo();
     } else render();

@@ -89,11 +89,12 @@ function montarUI(almacen, cooperativaId = 'CP001', api) {
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, {
       id, value: '', textContent: '', innerHTML: '', hidden: true, className: '', events: {},
-      addEventListener(k, fn) { this.events[k] = fn; }, focus() {}
+      addEventListener(k, fn) { this.events[k] = fn; }, focus() {}, append(node) { this.child = node; }
     });
     return nodes.get(id);
   };
   get('rotacionApp');
+  for (const id of ['tabRotacion', 'tabGrupos', 'panelRotacion', 'panelGrupos']) get(id);
   const window = {
     document: { readyState: 'complete', getElementById: (id) => (id === 'rotacionApp' || nodes.has(id) || id.startsWith('rotacion') ? get(id) : null) },
     localStorage: almacen,
@@ -112,9 +113,10 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   const api = async path => path.endsWith('/frecuencias') ? { frecuencias } : { flota };
   const get = montarUI(almacen, 'CP001', api);
   await tick();
-  assert.match(get('rotacionSinGrupo').innerHTML, /LOJA - CUENCA[\s\S]*08:00/);
-  get('rotacionSinGrupo').events.change({ target: { dataset: { vincularFrecuencia: 'F0001' }, value: 'G1' } });
   assert.match(get('rotacionTabla').innerHTML, /LOJA - CUENCA.*08:00/);
+  get('rotacionBtnGrupo').events.click();
+  get('rotacionFrecuenciasGrupo').selectedOptions = [{ value: 'F0001' }];
+  get('rotacionFormGrupo').events.submit({ preventDefault() {} });
   assert.doesNotMatch(get('rotacionTabla').innerHTML, /Ambato|Quito|25\/11/);
   assert.match(get('rotacionUnidades').innerHTML, /040.*041/);
   get('rotacionFecha').value = '2026-12-02';
@@ -128,8 +130,13 @@ test('la tabla utiliza frecuencias y números de bus de los catálogos de la coo
   frecuencias.push({ ...frecuencias[0], ID_FRE: 'F0002', CIU_ORI_FRE: 'NUEVA' });
   flota.push({ ID_BUS: 'B0003', NUM_BUS: '042' });
   await recarga('window').events['coop:frecuencias-updated']();
-  assert.match(recarga('rotacionSinGrupo').innerHTML, /NUEVA - CUENCA/);
+  assert.match(recarga('rotacionTabla').innerHTML, /NUEVA - CUENCA/);
+  await recarga('tabGrupos').events.click();
+  assert.equal(recarga('panelGrupos').child, recarga('rotacionApp'));
+  assert.match(recarga('rotacionTabla').innerHTML, /LOJA - CUENCA/);
   assert.doesNotMatch(recarga('rotacionTabla').innerHTML, /NUEVA - CUENCA/);
+  await recarga('tabRotacion').events.click();
+  assert.equal(recarga('panelRotacion').child, recarga('rotacionApp'));
   assert.match(recarga('rotacionUnidadDisponible').innerHTML, /042/);
   recarga('rotacionTabla').events.change({ target: { dataset: { reemplazarBus: 'B0001' }, value: 'B0003' } });
   assert.match(recarga('rotacionUnidades').innerHTML, /042.*041/);

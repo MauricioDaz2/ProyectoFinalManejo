@@ -101,21 +101,14 @@
         </section>
 
         <section id="panelRotacion" class="tab-panel" role="tabpanel" aria-labelledby="tabRotacion" hidden>
-          <section class="panel rotacion-panel">
-            <h3>Frecuencias sin grupo</h3>
-            <div class="table-wrap"><table class="data-table">
-              <thead><tr><th>Origen y destino</th><th>Salida</th><th>Llegada estimada</th><th>Vincular a un grupo</th></tr></thead>
-              <tbody id="rotacionSinGrupo"></tbody>
-            </table></div>
-          </section>
-        </section>
-        <section id="panelGrupos" class="tab-panel" role="tabpanel" aria-labelledby="tabGrupos" hidden>
           <section class="panel rotacion-panel" id="rotacionApp">
             <div class="panel-toolbar">
               <div>
                 <h3 class="rotacion-titulo">Hoja de ruta y frecuencias · <span id="rotacionGrupoNombre">Grupo 1</span></h3>
-                <label for="rotacionGrupoVisible">Hoja del grupo</label>
-                <select id="rotacionGrupoVisible" class="filter-select"></select>
+                <div id="rotacionFiltroGrupo" hidden>
+                  <label for="rotacionGrupoVisible">Hoja del grupo</label>
+                  <select id="rotacionGrupoVisible" class="filter-select"></select>
+                </div>
               </div>
             </div>
             <div class="table-wrap rotacion-wrap">
@@ -170,6 +163,7 @@
             </form>
           </section>
         </section>
+        <section id="panelGrupos" class="tab-panel" role="tabpanel" aria-labelledby="tabGrupos" hidden></section>
       </main>
     </div>
   </div>
