@@ -10,6 +10,73 @@ La compra en línea del pasajero (`R005`) pasa a un flujo en dos pasos: primero 
 - Agenda del personal: `workerSchedule.js` evita que un chofer o controlador compre un asiento en un viaje que se cruza con su turno.
 - Frontend: `frontend/src/js/usuario_asientos.js`, `frontend/src/views/usuario/seleccion_asientos.html` y `frontend/src/js/user_boletos.js`.
 
+## Gestión del cambio según ITIL
+
+Este cambio siguió la práctica de **habilitación del cambio** (*change enablement*) de ITIL 4, aplicada en el proyecto mediante el sistema de Control de Cambios, el Comité de Control de Cambios (CCC), las issues y los pull requests de GitHub.
+
+### 1. Registro de la solicitud de cambio (RFC)
+
+| Campo | Valor |
+|---|---|
+| Identificador | RFC-000100 (ID interno #100) |
+| Título | Mejora del proceso de compra web mediante validación de pagos, bloqueo temporal de asientos y registro de acompañantes |
+| Origen | Solicitud técnica registrada en el sistema de Control de Cambios |
+| Issue de seguimiento | [#59](https://github.com/MauricioDaz2/ProyectoFinalManejo/issues/59), creada el 27/11/2026 |
+| Responsable de la implementación | samu (@Samu4194) |
+| Justificación | Dos pasajeros podían intentar comprar el mismo asiento, el pago web no exigía comprobante y no se registraban los datos de cada acompañante. |
+
+### 2. Clasificación del cambio
+
+| Criterio | Valor |
+|---|---|
+| Tipo de cambio | **Normal**. No es un cambio estándar preaprobado ni una emergencia: requiere evaluación y autorización del CCC antes de implementarse. |
+| Impacto | Alto. Cambia el flujo completo de compra en línea, la bandeja de pagos del oficinista y la estructura de la tabla `BOLETOS`. |
+| Urgencia | Alta. Evitar ventas duplicadas de asientos y pagos sin respaldo. |
+| Prioridad | Alta. |
+
+### 3. Evaluación de impacto y riesgo
+
+**Servicios y componentes afectados:** servicio de compra web y aprobación de pagos; `userReservaController.js`, `userReservaRoutes.js`, `webCheckout.js`, `oficinistaBoletoController.js`, `workerSchedule.js`, `server.js` y las vistas de selección de asientos y Mis boletos.
+
+| Riesgo | Probabilidad | Mitigación |
+|---|---|---|
+| Doble venta del mismo asiento | Media | Transacciones `SERIALIZABLE` con bloqueo de 5 minutos; el segundo intento recibe HTTP 409. |
+| Archivos maliciosos como comprobante | Media | Verificación de la firma real del archivo, nombre UUID y entrega con `Content-Security-Policy: sandbox`. |
+| Acceso a comprobantes de otra cooperativa | Baja | Control por rol y por cooperativa en `GET /api/comprobantes/:file`. |
+| Migración no aplicada | Media | La API responde 503 indicando la migración pendiente y no cobra. |
+
+### 4. Autorización (CAB)
+
+El Comité de Control de Cambios (CCC) cumple el rol de CAB (*Change Advisory Board*). La solicitud quedó en estado **«Aprobado por CCC»** y pasó a **«Fase 4: Implementación»**. En GitHub se registra con las etiquetas `cambio-aprobado` y `fase-4` en la issue #59.
+
+### 5. Planificación e implementación
+
+| Elemento | Detalle |
+|---|---|
+| Rama | `feat/RFC-000100-mejora-del-proceso-de-compra-web-mediante-validacion-de-pagos-bloqueo-temporal-d`, creada desde `develop` |
+| Commits | `3f84c14` feat(db): preparar nombre del viajero en el boleto; `a114bce` feat(reservas): validar viajeros y comprobantes sobre bloqueos de cinco minutos; `e00051f` feat(compra): recuperar la selección y completar un viajero por asiento; `bf1fb85` test(reservas): verificar frecuencias sin cupos con el bloqueo y comprobante web; `1c5cc93` integración con develop. |
+| Base de datos | Migración aditiva e idempotente `019_nombre_pasajero_boleto.sql`. Requiere además `016_reservas_temporizador_transferencia_oficinista.sql` y `migracion_cedula_usuario.sql`. |
+| Ventana de despliegue | Integración en `develop` mediante [PR #75](https://github.com/MauricioDaz2/ProyectoFinalManejo/pull/75), abierto el 30/11/2026. La liberación a producción (`main`) se hace en el siguiente merge de `develop` a `main`. |
+
+### 6. Pruebas y validación
+
+Pruebas automatizadas, funcionales y de integración en una instancia desechable de SQL Server 2022: 188 aprobadas, 0 fallidas y 0 omitidas. Se comprobó que dos sesiones pueden reservar asientos distintos de la misma salida y que reservar un asiento ya bloqueado devuelve HTTP 409. El detalle de los casos está en las secciones «Verificación» y «Pruebas» de este documento.
+
+### 7. Plan de reversión (*backout*)
+
+Revertir el merge del PR #75. La columna `NOM_PAS_BOL` puede quedarse porque el código anterior la ignora. Antes de borrar la carpeta de comprobantes hay que respaldarla. Los pasos exactos están en la sección «Reversión» de este documento.
+
+### 8. Revisión post-implementación (PIR) y cierre
+
+| Criterio | Resultado |
+|---|---|
+| Integración | PR #75 fusionado en `develop` el 30/11/2026 por @christopher5854 (merge `7f6c758`). |
+| Cierre del registro | Issue #59 cerrada automáticamente al fusionar el PR. |
+| ¿Cumplió el objetivo? | Sí. Los asientos se bloquean 5 minutos, el pago web exige comprobante y cada asiento queda asociado a un viajero. |
+| Incidentes derivados | Ninguno registrado a la fecha. |
+| Pendientes y lecciones aprendidas | Al integrar se resolvieron conflictos con RFC-000098 y RFC-000099, y se acordó una validación conjunta de las tres. Aplicar las migraciones antes de desplegar en otro entorno. |
+| Estado final del cambio | **Implementado en `develop`. Pendiente de liberación a `main`.** |
+
 ## Instalación
 
 1. Respaldar la base `BD_COOPERATIVAS_BUSES`.

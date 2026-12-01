@@ -9,6 +9,73 @@ El precio de cada boleto deja de depender del precio fijo de `TIPOS_ASIENTOS.PRE
 - Interfaz: `frontend/src/js/usuario_asientos.js` y `frontend/src/js/oficinista_ventanilla.js` muestran el desglose base + recargo − descuento antes de confirmar.
 - Sin migraciones propias. Usa `TAR_BAS_FRE` (migración 015) y, si existe, `ASIENTOS_BUS.REC_PERS_ASI` (migración 022 de RFC-000114).
 
+## Gestión del cambio según ITIL
+
+Este cambio siguió la práctica de **habilitación del cambio** (*change enablement*) de ITIL 4, aplicada en el proyecto mediante el sistema de Control de Cambios, el Comité de Control de Cambios (CCC), las issues y los pull requests de GitHub.
+
+### 1. Registro de la solicitud de cambio (RFC)
+
+| Campo | Valor |
+|---|---|
+| Identificador | RFC-000099 (ID interno #99) |
+| Título | Implementación del cálculo dinámico de tarifas con recargos y descuentos porcentuales |
+| Origen | Solicitud técnica registrada en el sistema de Control de Cambios |
+| Issue de seguimiento | [#58](https://github.com/MauricioDaz2/ProyectoFinalManejo/issues/58), creada el 27/11/2026 |
+| Responsable de la implementación | samu (@Samu4194) |
+| Justificación | El precio se tomaba de un valor fijo por tipo de asiento y podía diferir entre canales o manipularse desde el navegador. Se necesitaba un cálculo único en el servidor a partir de la tarifa de la frecuencia. |
+
+### 2. Clasificación del cambio
+
+| Criterio | Valor |
+|---|---|
+| Tipo de cambio | **Normal**. No es un cambio estándar preaprobado ni una emergencia: requiere evaluación y autorización del CCC antes de implementarse. |
+| Impacto | Medio. Afecta el precio de todos los boletos nuevos en Pasajero, Ventanilla y venta a bordo, pero no modifica boletos ya emitidos. |
+| Urgencia | Media. Era requisito para integrar las RFC-000098 y RFC-000100. |
+| Prioridad | Media. |
+
+### 3. Evaluación de impacto y riesgo
+
+**Servicios y componentes afectados:** servicio de venta de boletos (compra web, ventanilla y venta a bordo); `passengerFare.js`, `userReservaController.js`, `oficinistaBoletoController.js` y las vistas de selección de asientos y ventanilla.
+
+| Riesgo | Probabilidad | Mitigación |
+|---|---|---|
+| Cobro de un precio distinto al mostrado | Media | Confirmación del precio en el servidor con `confirmQuote` (HTTP 409 si cambió). |
+| Frecuencias sin tarifa base | Media | La venta se rechaza con un mensaje claro en lugar de cobrar 0. |
+| Errores de redondeo | Baja | Cálculo en centavos enteros. |
+| Base de datos sin la migración de bloqueos | Baja | Compatibilidad con esquemas antiguos (commit `c3e69ef`). |
+
+### 4. Autorización (CAB)
+
+El Comité de Control de Cambios (CCC) cumple el rol de CAB (*Change Advisory Board*). La solicitud quedó en estado **«Aprobado por CCC»** y pasó a **«Fase 4: Implementación»**. En GitHub se registra con las etiquetas `cambio-aprobado` y `fase-4` en la issue #58.
+
+### 5. Planificación e implementación
+
+| Elemento | Detalle |
+|---|---|
+| Rama | `feat/RFC-000099-implementacion-del-calculo-dinamico-de-tarifas-con-recargos-y-descuentos-porcent`, creada desde `develop` |
+| Commits | `1b47d2f` feat(tarifas): calcular y confirmar el precio de cada boleto desde la frecuencia; `c3e69ef` fix(tarifas): recuperar la tarifa de frecuencia sin la migración de bloqueos; `452f1ba` integración con develop. |
+| Base de datos | Sin migraciones nuevas. |
+| Ventana de despliegue | Integración en `develop` mediante [PR #74](https://github.com/MauricioDaz2/ProyectoFinalManejo/pull/74), abierto el 30/11/2026. La liberación a producción (`main`) se hace en el siguiente merge de `develop` a `main`. |
+
+### 6. Pruebas y validación
+
+Pruebas automatizadas con `node --test`: 186 aprobadas, 0 fallidas y 1 omitida (prueba SQL de RFC-000078, corregida después en RFC-000100). El detalle de los casos está en las secciones «Verificación» y «Pruebas» de este documento.
+
+### 7. Plan de reversión (*backout*)
+
+Riesgo de reversión bajo: no hay cambios de base de datos. Basta con revertir el merge del PR #74. Los pasos exactos están en la sección «Reversión» de este documento.
+
+### 8. Revisión post-implementación (PIR) y cierre
+
+| Criterio | Resultado |
+|---|---|
+| Integración | PR #74 fusionado en `develop` el 30/11/2026 por @MauricioDaz2 (merge `e8a0ad4`). |
+| Cierre del registro | Issue #58 cerrada automáticamente al fusionar el PR. |
+| ¿Cumplió el objetivo? | Sí. El precio se calcula y valida en el servidor y es el mismo en los tres canales de venta. |
+| Incidentes derivados | Ninguno registrado a la fecha. |
+| Pendientes y lecciones aprendidas | El recargo VIP (`VIP_SURCHARGE_PERCENT`) quedó en 0 % hasta definir su valor. Se acordó validar en conjunto con RFC-000098 y RFC-000100 al integrar en develop. |
+| Estado final del cambio | **Implementado en `develop`. Pendiente de liberación a `main`.** |
+
 ## Reglas de cálculo
 
 Todo el cálculo se hace en centavos enteros para evitar errores de redondeo.
